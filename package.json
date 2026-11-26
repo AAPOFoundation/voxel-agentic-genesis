@@ -1,0 +1,55 @@
+{
+  "name": "voxel-agentic-genesis",
+  "version": "0.1.0",
+  "description": "High-craft agentic voxel world-building studio with multi-scale GPU-instanced WebGL2 rendering, layered deterministic procedural SDK, multimodal MCP vision loop, and .glb/.vox/.html exporters.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "keywords": [
+    "voxel",
+    "mcp",
+    "model-context-protocol",
+    "webgl2",
+    "procedural-generation",
+    "gltf",
+    "magicavoxel",
+    "ai-agents",
+    "3d"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AAPOFoundation/voxel-agentic-genesis.git"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "SECURITY.md"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "bin": {
+    "voxel-agentic-genesis": "./dist/bin/voxel-agentic-genesis.js"
+  },
+  "scripts": {
+    "dev:viewer": "vite",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:viewer": "vite build",
+    "build": "pnpm run build:server && pnpm run build:viewer",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "serve": "node dist/bin/voxel-agentic-genesis.js serve",
+    "mcp": "node dist/bin/voxel-agentic-genesis.js mcp",
+    "mcp-http": "node dist/bin/voxel-agentic-genesis.js mcp-http",
+    "prepublishOnly": "pnpm run build && pnpm test"
+  },
+  "dependencies": {
+    "playwright-core": "^1.52.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.9"
+  }
+}

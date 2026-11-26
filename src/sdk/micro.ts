@@ -1,0 +1,342 @@
+import type { MicroAssetDef, MicroInstance, Vec3 } from '../core/types.js';
+import { ChunkStore } from '../core/chunks.js';
+import type { MaterialRegistry } from '../core/materials.js';
+import { createPrimitives, type MatInput, type VoxelWriter } from './primitives.js';
+
+export interface MicroBuilder {
+  w: number;
+  d: number;
+  h: number;
+  set(x: number, y: number, z: number, mat: MatInput): void;
+  box(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, mat: MatInput): void;
+  hollowBox(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, mat: MatInput, opts?: { thickness?: number; openTop?: boolean; openBottom?: boolean }): void;
+  sphere(cx: number, cy: number, cz: number, r: number, mat: MatInput): void;
+  ellipsoid(cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, mat: MatInput): void;
+  cylinder(cx: number, y1: number, cz: number, r: number, height: number, mat: MatInput): void;
+  line(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, mat: MatInput, radius?: number): void;
+}
+
+export function createMicroApi(opts: {
+  materials: MaterialRegistry;
+  knownAssets: Map<string, MicroAssetDef>;
+  layerAssets: Map<string, MicroAssetDef>;
+  layerInstances: MicroInstance[];
+  rng: () => number;
+}) {
+  const resolveMat = (mat: MatInput): number => (typeof mat === 'number' ? mat : opts.materials.idOf(mat));
+
+  function define(name: string, size: [number, number, number], fn: (m: MicroBuilder) => void): string {
+    const clean = name.trim();
+    if (!clean) throw new Error('Micro asset name must be non-empty.');
+    const [w, d, h] = size.map(n => Math.max(1, Math.min(96, Math.floor(n)))) as [number, number, number];
+    const store = new ChunkStore(w, d, h);
+    const writer: VoxelWriter = {
+      resolveMat,
+      setRaw: (x, y, z, id) => {
+        store.set(x, y, z, id);
+      },
+      getLocal: (x, y, z) => store.get(x, y, z)
+    };
+    const prim = createPrimitives(writer);
+    const builder: MicroBuilder = {
+      w,
+      d,
+      h,
+      set: (x, y, z, mat) => writer.setRaw(x, y, z, resolveMat(mat)),
+      box: prim.box,
+      hollowBox: prim.hollowBox,
+      sphere: prim.sphere,
+      ellipsoid: prim.ellipsoid,
+      cylinder: prim.cylinder,
+      line: prim.line
+    };
+    fn(builder);
+    store.pruneEmpty();
+    const def: MicroAssetDef = { name: clean, size: [w, d, h], chunks: store.serializeChunks() };
+    opts.layerAssets.set(clean, def);
+    opts.knownAssets.set(clean, def);
+    return clean;
+  }
+
+  function place(
+    name: string,
+    x: number,
+    y: number,
+    z: number,
+    placeOpts?: {
+      scale?: number;
+      yawDeg?: number;
+      pitchDeg?: number;
+      rollDeg?: number;
+      pivot?: Vec3;
+      paletteMap?: Record<string, MatInput>;
+    }
+  ): void {
+    if (!opts.knownAssets.has(name) && !opts.layerAssets.has(name)) {
+      throw new Error(`Unknown micro asset "${name}". Define it first with ctx.micro.define(...) or ctx.micro.presets.`);
+    }
+    let idMap: Record<number, number> | undefined;
+    if (placeOpts?.paletteMap) {
+      idMap = {};
+      for (const [k, v] of Object.entries(placeOpts.paletteMap)) {
+        idMap[resolveMat(k)] = resolveMat(v);
+      }
+    }
+    opts.layerInstances.push({
+      asset: name,
+      pos: [x, y, z],
+      scale: Math.max(0.08, Math.min(4.0, placeOpts?.scale ?? 0.25)),
+      yawDeg: placeOpts?.yawDeg ?? 0,
+      pitchDeg: placeOpts?.pitchDeg,
+      rollDeg: placeOpts?.rollDeg,
+      pivot: placeOpts?.pivot,
+      paletteMap: idMap
+    });
+  }
+
+  /** Curated fine-scale (~0.25x-0.30x) parametric Mediterranean micro-voxel starter props. */
+  const presets = {
+    /** Ornate 10x10x38 European wrought-iron streetlamp with stepped base, thin iron cage & amber lantern core. */
+    ornateStreetLamp(name: string, p: { postMat: MatInput; glowMat: MatInput }): string {
+      return define(name, [10, 10, 38], m => {
+        // Stepped base plinth
+        m.box(3, 0, 3, 6, 2, 6, p.postMat);
+        m.box(4, 3, 4, 5, 6, 5, p.postMat);
+        // Slender tapered pole (2x2 lower -> 1x1 upper with decorative collar)
+        m.box(4, 7, 4, 5, 16, 5, p.postMat);
+        m.box(4, 17, 4, 4, 27, 4, p.postMat);
+        m.box(3, 26, 3, 5, 26, 5, p.postMat);
+        // Lantern cage base & 4 delicate 1-micro-voxel corner ribs around glowing warm amber core
+        m.box(3, 27, 3, 5, 27, 5, p.postMat);
+        m.box(3, 28, 3, 5, 32, 5, p.glowMat);
+        for (const [cx, cz] of [[2, 2], [6, 2], [2, 6], [6, 6]]) {
+          m.box(cx, 28, cz, cx, 32, cz, p.postMat);
+        }
+        // Tapered pagoda lantern cap + spire finial
+        m.box(2, 33, 2, 6, 33, 6, p.postMat);
+        m.box(3, 34, 3, 5, 34, 5, p.postMat);
+        m.box(4, 35, 4, 4, 37, 4, p.postMat);
+      });
+    },
+
+    /** Delicate 6x8x12 curved iron wall sconce lantern for beside Mediterranean doorways. */
+    wallSconce(name: string, p: { postMat: MatInput; glowMat: MatInput }): string {
+      return define(name, [6, 8, 12], m => {
+        // Wall mount plate (at z=0) + curved arm extending to +z
+        m.box(2, 2, 0, 3, 8, 0, p.postMat);
+        m.box(2, 7, 1, 3, 7, 4, p.postMat);
+        m.box(2, 6, 4, 3, 6, 4, p.postMat);
+        // Lantern housing & warm amber core
+        m.box(2, 2, 3, 3, 5, 5, p.glowMat);
+        m.box(1, 6, 2, 4, 6, 6, p.postMat);
+        m.box(2, 7, 3, 3, 7, 5, p.postMat);
+        m.box(2, 1, 3, 3, 1, 5, p.postMat);
+      });
+    },
+
+    /** Crisp 4x2x12 louvered Mediterranean wooden shutter with horizontal slat depth. */
+    louveredShutter(name: string, p: { mat: MatInput; trimMat?: MatInput }): string {
+      const trim = p.trimMat ?? p.mat;
+      return define(name, [4, 2, 12], m => {
+        // Perimeter frame
+        m.box(0, 0, 0, 3, 11, 0, trim);
+        m.box(0, 0, 1, 0, 11, 1, trim);
+        m.box(3, 0, 1, 3, 11, 1, trim);
+        m.box(0, 0, 1, 3, 0, 1, trim);
+        m.box(0, 11, 1, 3, 11, 1, trim);
+        m.box(0, 6, 1, 3, 6, 1, trim);
+        // Alternating recessed louver slats
+        for (let y = 1; y <= 10; y++) {
+          if (y === 6) continue;
+          if (y % 2 === 1) m.box(1, y, 1, 2, y, 1, p.mat);
+        }
+      });
+    },
+
+    /** Slatted timber & wrought-iron Mediterranean park bench (20x9x11, freely rotatable!). */
+    parkBench(name: string, p: { woodMat: MatInput; ironMat: MatInput }): string {
+      return define(name, [20, 9, 11], m => {
+        // Iron legs & armrests at x=2 and x=17
+        for (const x of [2, 17]) {
+          m.box(x, 0, 1, x, 5, 2, p.ironMat);
+          m.box(x, 0, 6, x, 5, 7, p.ironMat);
+          m.box(x, 4, 2, x, 4, 6, p.ironMat);
+          m.box(x, 5, 1, x, 10, 2, p.ironMat);
+          m.box(x, 6, 2, x, 6, 7, p.ironMat);
+        }
+        // Horizontal wooden seat slats
+        m.box(1, 5, 3, 18, 5, 4, p.woodMat);
+        m.box(1, 5, 6, 18, 5, 7, p.woodMat);
+        // Backrest wooden slats
+        m.box(1, 7, 2, 18, 8, 2, p.woodMat);
+        m.box(1, 9, 2, 18, 10, 2, p.woodMat);
+      });
+    },
+
+    /** Boutique outdoor clothing display rack with individual tiny colorful hanging garments (Image 4!). */
+    clothingRack(name: string, p: { woodMat: MatInput; garmentMats: MatInput[] }): string {
+      return define(name, [18, 8, 15], m => {
+        // A-frame wooden rack legs & top crossbar
+        for (const x of [1, 16]) {
+          m.box(x, 0, 1, x, 1, 6, p.woodMat);
+          m.line(x, 1, 1, x, 13, 3, p.woodMat);
+          m.line(x, 1, 6, x, 13, 4, p.woodMat);
+        }
+        m.box(1, 13, 3, 16, 13, 4, p.woodMat);
+        // Bottom shoe/basket shelf
+        m.box(2, 2, 2, 15, 2, 5, p.woodMat);
+        // Individual hanging micro-voxel garments in alternating colors & lengths!
+        for (let gx = 3; gx <= 14; gx += 2) {
+          const gMat = p.garmentMats[(gx >> 1) % p.garmentMats.length];
+          const len = 5 + ((gx * 3) % 4);
+          m.box(gx, 12 - len, 2, gx + 1, 12, 5, gMat);
+        }
+      });
+    },
+
+    /** Terracotta windowsill flower box bursting with fine micro-voxel leaves and blossoms. */
+    flowerBox(name: string, p: { potMat: MatInput; leafMats: MatInput[]; flowerMats: MatInput[] }): string {
+      return define(name, [12, 6, 9], m => {
+        m.box(1, 0, 1, 10, 3, 4, p.potMat);
+        m.box(0, 3, 0, 11, 3, 5, p.potMat);
+        for (let x = 1; x <= 10; x++) {
+          for (let z = 1; z <= 4; z++) {
+            const h = 4 + Math.floor(opts.rng() * 4);
+            for (let y = 4; y <= h; y++) {
+              const isFl = y >= h - 1 && opts.rng() < 0.45;
+              const arr = isFl ? p.flowerMats : p.leafMats;
+              m.set(x, y, z, arr[Math.floor(opts.rng() * arr.length)]);
+            }
+          }
+        }
+      });
+    },
+
+    /** Tapered terracotta patio urn with fine sculpted Mediterranean olive shrub. */
+    pottedUrn(name: string, p: { potMat: MatInput; leafMats: MatInput[]; flowerMats?: MatInput[] }): string {
+      return define(name, [10, 10, 16], m => {
+        m.cylinder(4.5, 0, 4.5, 2.6, 2, p.potMat);
+        m.cylinder(4.5, 2, 4.5, 3.4, 3, p.potMat);
+        m.cylinder(4.5, 5, 4.5, 3.9, 1, p.potMat);
+        for (let y = 6; y <= 14; y++) {
+          for (let z = 1; z <= 8; z++) {
+            for (let x = 1; x <= 8; x++) {
+              const d = Math.hypot((x - 4.5) / 3.6, (y - 9.8) / 4.2, (z - 4.5) / 3.6);
+              if (d <= 0.92 + (opts.rng() - 0.5) * 0.28) {
+                const useFl = p.flowerMats?.length && y >= 9 && opts.rng() < 0.32;
+                const arr = useFl ? p.flowerMats! : p.leafMats;
+                m.set(x, y, z, arr[Math.floor(opts.rng() * arr.length)]);
+              }
+            }
+          }
+        }
+      });
+    },
+
+    /** Rustic split-rail wooden fence segment (16x4x10, freely rotatable along curved paths!). */
+    splitRailFence(name: string, p: { woodMat: MatInput }): string {
+      return define(name, [16, 4, 10], m => {
+        m.box(1, 0, 1, 2, 9, 2, p.woodMat);
+        m.box(14, 0, 1, 15, 9, 2, p.woodMat);
+        m.box(0, 3, 1, 15, 4, 2, p.woodMat);
+        m.box(0, 7, 1, 15, 8, 2, p.woodMat);
+      });
+    },
+
+    /** 0.5x-octave fine Mediterranean cypress (14x14x38 micro-voxels -> lush sculpted spire at scale ~0.5!). */
+    cypressTree(name: string, p: { trunkMat: MatInput; leafMats: MatInput[]; height?: number; radius?: number }): string {
+      const h = Math.max(20, Math.min(54, Math.floor(p.height ?? 36)));
+      const maxR = p.radius ?? 4.6;
+      const side = Math.min(24, Math.ceil(maxR * 2) + 4);
+      const cx = Math.floor(side / 2);
+      const cz = Math.floor(side / 2);
+      return define(name, [side, side, h + 2], m => {
+        m.box(cx - 1, 0, cz - 1, cx, 5, cz, p.trunkMat);
+        for (let y = 3; y < h; y++) {
+          const t = (y - 3) / Math.max(1, h - 4);
+          const profile = Math.sin(Math.pow(t, 0.70) * Math.PI) * 0.94 + (1 - t) * 0.24;
+          const r = Math.max(0.5, maxR * profile);
+          const ir = Math.ceil(r);
+          for (let dz = -ir; dz <= ir; dz++) {
+            for (let dx = -ir; dx <= ir; dx++) {
+              const d = Math.hypot(dx, dz);
+              if (d <= r + (opts.rng() - 0.48) * 0.85) {
+                // Sun-facing upper-outer tufts lean toward lighter leaf shades naturally
+                const idx = Math.min(
+                  p.leafMats.length - 1,
+                  Math.max(0, Math.floor((t * 0.45 + opts.rng() * 0.75) * p.leafMats.length))
+                );
+                m.set(cx + dx, y, cz + dz, p.leafMats[idx]);
+              }
+            }
+          }
+        }
+        m.set(cx, h, cz, p.leafMats[p.leafMats.length - 1]);
+        m.set(cx, h + 1, cz, p.leafMats[p.leafMats.length - 1]);
+      });
+    },
+
+    /** 0.5x-octave fine Mediterranean olive / broadleaf shade tree with branching limbs & airy dappled canopy. */
+    oliveTree(name: string, p: { trunkMat: MatInput; leafMats: MatInput[]; height?: number; canopyRadius?: number }): string {
+      const h = Math.max(24, Math.min(56, Math.floor(p.height ?? 38)));
+      const cr = p.canopyRadius ?? 10.5;
+      const side = Math.min(36, Math.ceil(cr * 2.5) + 4);
+      const cx = Math.floor(side / 2);
+      const cz = Math.floor(side / 2);
+      const trunkH = Math.floor(h * 0.52);
+      return define(name, [side, side, h + 4], m => {
+        m.cylinder(cx, 0, cz, 1.7, trunkH, p.trunkMat);
+        // 3 organic upper branches
+        m.line(cx, trunkH - 3, cz, cx + 4, trunkH + 4, cz + 2, p.trunkMat, 0.9);
+        m.line(cx, trunkH - 2, cz, cx - 4, trunkH + 5, cz - 2, p.trunkMat, 0.9);
+        m.line(cx, trunkH - 2, cz, cx + 1, trunkH + 5, cz - 4, p.trunkMat, 0.8);
+
+        const lobes: [number, number, number, number][] = [
+          [0, trunkH + cr * 0.65, 0, cr * 0.92],
+          [cr * 0.52, trunkH + cr * 0.30, cr * 0.20, cr * 0.68],
+          [-cr * 0.48, trunkH + cr * 0.35, -cr * 0.22, cr * 0.68],
+          [cr * 0.12, trunkH + cr * 0.32, -cr * 0.52, cr * 0.64],
+          [-cr * 0.20, trunkH + cr * 0.25, cr * 0.48, cr * 0.60]
+        ];
+        for (const [lx, ly, lz, lr] of lobes) {
+          const ir = Math.ceil(lr);
+          for (let dy = -ir; dy <= ir; dy++) {
+            for (let dz = -ir; dz <= ir; dz++) {
+              for (let dx = -ir; dx <= ir; dx++) {
+                const d = Math.hypot(dx, dy * 1.18, dz);
+                if (d <= lr + (opts.rng() - 0.45) * 1.1 && opts.rng() < 0.86) {
+                  const topBias = (dy + ir) / Math.max(1, ir * 2);
+                  const idx = Math.min(
+                    p.leafMats.length - 1,
+                    Math.max(0, Math.floor((topBias * 0.6 + opts.rng() * 0.55) * p.leafMats.length))
+                  );
+                  m.set(Math.round(cx + lx + dx), Math.round(ly + dy), Math.round(cz + lz + dz), p.leafMats[idx]);
+                }
+              }
+            }
+          }
+        }
+      });
+    },
+
+    /** 0.5x-octave fine lush roadside olive/garden shrub. */
+    bushCluster(name: string, p: { leafMats: MatInput[]; flowerMats?: MatInput[] }): string {
+      return define(name, [12, 12, 10], m => {
+        for (let y = 0; y < 8; y++) {
+          for (let z = 1; z < 11; z++) {
+            for (let x = 1; x < 11; x++) {
+              const d = Math.hypot((x - 5.5) / 4.8, (y - 2.2) / 4.2, (z - 5.5) / 4.8);
+              if (d <= 0.92 + (opts.rng() - 0.5) * 0.30 && opts.rng() < 0.88) {
+                const useFl = p.flowerMats?.length && y >= 4 && opts.rng() < 0.22;
+                const arr = useFl ? p.flowerMats! : p.leafMats;
+                m.set(x, y, z, arr[Math.floor(opts.rng() * arr.length)]);
+              }
+            }
+          }
+        }
+      });
+    }
+  };
+
+  return { define, place, presets };
+}

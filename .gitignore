@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.voxel-agentic-genesis/
+exports/
+renders/
+*.png
+!docs/**/*.png
+.DS_Store

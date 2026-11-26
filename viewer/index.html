@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Voxel Agentic Genesis</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+  <div id="pins-overlay" class="pins-overlay"></div>
+  <div id="hud">
+    <div class="hud-bar top">
+      <div class="brand">
+        <strong id="world-name">Voxel Agentic Genesis</strong>
+        <span id="world-stats">Waiting for world…</span>
+      </div>
+      <div class="controls">
+        <select id="preset-select" title="Lighting preset">
+          <option value="cycladic-noon">Cycladic Noon</option>
+          <option value="mediterranean-gold">Mediterranean Gold</option>
+          <option value="golden-hour">Golden Hour</option>
+          <option value="dusk">Dusk</option>
+          <option value="overcast">Overcast</option>
+        </select>
+        <button id="proj-btn" type="button" title="Toggle camera projection">Cam: Isometric</button>
+        <button id="follow-btn" type="button" class="active" title="Automatically frame agent world_look camera angles">Follow Agent</button>
+        <button id="reset-btn" type="button">Fit</button>
+        <button id="export-glb-btn" type="button" title="Download binary glTF 2.0 (.glb)">Export .glb</button>
+        <button id="export-vox-btn" type="button" title="Download MagicaVoxel (.vox)">Export .vox</button>
+        <button id="export-html-btn" type="button" title="Download self-contained interactive WebGL2 showcase (.html)">Export .html</button>
+      </div>
+    </div>
+    <div class="hud-bottom">
+      <aside id="layers-panel" class="layers-panel"></aside>
+      <aside id="inspector-panel" class="inspector-panel">
+        <div class="inspector-header">
+          <strong>Co-Edit Inspector</strong>
+          <span class="inspector-hint">Click any voxel to inspect &amp; pin</span>
+        </div>
+        <div id="pick-readout" class="pick-readout hidden"></div>
+        <form id="pin-form" class="pin-form hidden">
+          <input id="pin-note-input" type="text" placeholder="Note for agent (e.g. add arched balcony)…" />
+          <button type="submit">Pin</button>
+        </form>
+        <div id="pins-list" class="pins-list"></div>
+      </aside>
+    </div>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
