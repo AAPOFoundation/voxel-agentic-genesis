@@ -2,7 +2,7 @@
 
 A high-craft, agent-native voxel studio built for multimodal AI agents and human co-creators.
 
-![Kyoto Shirakawa Canal at Twilight — built autonomously by an AI agent via MCP](docs/images/kyoto-canal.png)
+![Kyoto Shirakawa Canal at Twilight — built autonomously by an AI agent via MCP](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/kyoto-canal.png)
 
 ## Why This Exists
 Rather than restricting agents to rigid 20-color box stamping and ASCII feedback, `voxel-agentic-genesis` amplifies what frontier agents are best at (**procedural geometry, custom micro-props, and multimodal visual art direction**) while owning the hard infrastructure bare-agent scripts struggle with:
@@ -21,7 +21,7 @@ Rather than restricting agents to rigid 20-color box stamping and ASCII feedback
 
 | Bellemont Street (Multi-Scale `1×` / `0.5×` / `0.25×`) | Santorini Villa (Isometric Cycladic Noon) |
 | :---: | :---: |
-| ![Bellemont Street Hero](docs/images/bellemont-street.png) | ![Santorini Villa Isometric](docs/images/santorini-iso.png) |
+| ![Bellemont Street Hero](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/bellemont-street.png) | ![Santorini Villa Isometric](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/santorini-iso.png) |
 
 ---
 

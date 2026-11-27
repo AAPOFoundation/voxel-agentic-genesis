@@ -10,6 +10,13 @@ import { buildBellemontStreet } from '../examples/bellemont-street.js';
 async function main(): Promise<void> {
   const [cmd, ...rest] = process.argv.slice(2);
 
+  if (cmd === '--version' || cmd === '-v') {
+    const pkgPath = new URL('../../package.json', import.meta.url);
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: string };
+    console.log(pkg.version ?? '0.1.0');
+    return;
+  }
+
   if (cmd === 'mcp') {
     await runMcpStdio();
     return;

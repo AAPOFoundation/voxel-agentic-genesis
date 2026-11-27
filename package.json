@@ -4,6 +4,11 @@
   "description": "High-craft agentic voxel world-building studio with multi-scale GPU-instanced WebGL2 rendering, layered deterministic procedural SDK, multimodal MCP vision loop, and .glb/.vox/.html exporters.",
   "type": "module",
   "license": "Apache-2.0",
+  "author": "AAPO Foundation",
+  "homepage": "https://github.com/AAPOFoundation/voxel-agentic-genesis#readme",
+  "bugs": {
+    "url": "https://github.com/AAPOFoundation/voxel-agentic-genesis/issues"
+  },
   "keywords": [
     "voxel",
     "mcp",
