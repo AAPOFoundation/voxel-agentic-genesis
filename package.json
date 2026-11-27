@@ -1,6 +1,6 @@
 {
   "name": "voxel-agentic-genesis",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "High-craft agentic voxel world-building studio with multi-scale GPU-instanced WebGL2 rendering, layered deterministic procedural SDK, multimodal MCP vision loop, and .glb/.vox/.html exporters.",
   "type": "module",
   "license": "Apache-2.0",
@@ -26,6 +26,7 @@
   },
   "files": [
     "dist",
+    "integrations",
     "README.md",
     "LICENSE",
     "SECURITY.md"

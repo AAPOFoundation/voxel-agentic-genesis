@@ -322,6 +322,43 @@ export function createTerrain(
   }
 
   /**
+   * Fill a carved basin (canal, cove, pond, river) up to `waterY` with `waterMat` strictly where
+   * cells are empty (AIR), preserving banks, stepping stones, bridges, and retaining walls cleanly.
+   */
+  function fillWater(opts: {
+    x1: number;
+    z1: number;
+    x2: number;
+    z2: number;
+    waterY: number;
+    minY?: number;
+    waterMat: MatInput;
+  }): number {
+    const id = w.resolveMat(opts.waterMat);
+    const minX = Math.floor(Math.min(opts.x1, opts.x2));
+    const maxX = Math.floor(Math.max(opts.x1, opts.x2));
+    const minZ = Math.floor(Math.min(opts.z1, opts.z2));
+    const maxZ = Math.floor(Math.max(opts.z1, opts.z2));
+    const topY = Math.floor(opts.waterY);
+    const floorY = Math.max(0, Math.floor(opts.minY ?? 0));
+    let filled = 0;
+
+    for (let z = minZ; z <= maxZ; z++) {
+      for (let x = minX; x <= maxX; x++) {
+        const gBelow = groundQuery(x, z);
+        for (let y = topY; y >= floorY; y--) {
+          const local = w.getLocal(x, y, z);
+          if (local !== 0 && local !== CARVE) break;
+          if (local === 0 && y <= gBelow) break;
+          w.setRaw(x, y, z, id);
+          filled++;
+        }
+      }
+    }
+    return filled;
+  }
+
+  /**
    * Curved lavender / flower terrace beds hugging a spline road (Image 2 signature detail!).
    */
   function lavenderBed(opts: {
@@ -384,5 +421,5 @@ export function createTerrain(
     }
   }
 
-  return { fbmHeightmap, sculptHillside, terrace, splineRoad, lavenderBed };
+  return { fbmHeightmap, sculptHillside, terrace, splineRoad, lavenderBed, fillWater };
 }

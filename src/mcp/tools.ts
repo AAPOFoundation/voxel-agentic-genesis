@@ -14,12 +14,12 @@ export const SDK_CHEATSHEET = `SDK inside world_exec (ctx):
 - ctx.mat(name, { rgb:'#rrggbb'|[r,g,b], roughness?:0..1, emissive?:0..4, opacity?:0..1 (use <0.95 for alpha-blended water/glass!), jitter?:0..0.15, bevel?:0..1 })
 - ctx.set(x,y,z,mat), ctx.carve(x,y,z) [carves lower layers to air]
 - ctx.query: { w, d, h, groundY(x,z), get(x,y,z), isAir(x,y,z), bounds(layer?) }
-- ctx.prim: box, carveBox, hollowBox, sphere, ellipsoid, cylinder, line, extrude2D, mirror
-- ctx.arch: roof(flat-parapet|gabled|hipped|corrugated|shed), barrelTileRoof, mediterraneanHouse(terrace-row|shopfront|full-villa — vary widths/stories/rooflines!), recessedWindow, doorway, stairs, pergola, arch, column, chimney, lantern, streetLamp, marketStall, townhouse, templeRuin, windmill, bellTower
+- ctx.prim: box, carveBox, hollowBox, sphere, ellipsoid, cylinder, line, extrude2D, mirror, archSpan (universal stone/timber bridges, viaducts & round openings!)
+- ctx.arch: roof(flat-parapet|gabled|hipped|corrugated|shed), barrelTileRoof, pitchedRoof(gable|hip|pagoda + snowCapMat!), mediterraneanHouse(terrace-row|shopfront|full-villa — vary widths/stories/rooflines!), recessedWindow, doorway, stairs, pergola, arch, column, chimney, lantern, streetLamp, marketStall, townhouse, templeRuin, windmill, bellTower
 - ctx.flora: cypress, broadleaf, pine, bush, pottedPlant, vine, hedge [1x macro foliage — use mainly for distant hills or vines; for street/diorama trees prefer 0.5x ctx.micro!]
-- ctx.terrain: fbmHeightmap, sculptHillside, terrace, splineRoad (returns tangent/normal frames!), lavenderBed
+- ctx.terrain: fbmHeightmap, sculptHillside, terrace, splineRoad (returns tangent/normal frames!), lavenderBed, fillWater (fills carved canals/coves/ponds cleanly without overwriting banks!)
 - ctx.asset: define(name, fn), stamp(name, x, y, z, { rot, paletteMap })
-- ctx.micro: define(name, [w,d,h], fn), place(name, x, y, z, { scale:0.25|0.5, yawDeg, paletteMap }), presets.{ cypressTree, oliveTree, bushCluster [use 0.5x!], ornateStreetLamp, wallSconce, louveredShutter, parkBench, clothingRack, flowerBox, pottedUrn, splitRailFence [use 0.25x-0.3x!] }
+- ctx.micro: define(name, [w,d,h], fn), place(name, x, y, z, { scale:0.25|0.5, yawDeg, paletteMap }), presets.{ cypressTree, oliveTree, bushCluster, sakuraTree, oakTree, snowPine, palmTree [use 0.5x!], ornateStreetLamp, wallSconce, louveredShutter, parkBench, clothingRack, flowerBox, pottedUrn, splitRailFence, toroLantern, marketCanopy [use 0.25x-0.3x!] }
 - ctx.light(x, y, z, { color, intensity, radius }) [real warm local point lights — pair with emissive lamps/windows!]
 - ctx.rng(), ctx.noise2D(x,z), ctx.fbm2D(x,z)`;
 

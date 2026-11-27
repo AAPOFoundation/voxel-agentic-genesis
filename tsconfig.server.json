@@ -7,6 +7,6 @@
     "sourceMap": false,
     "declaration": false
   },
-  "include": ["src/**/*.ts", "bin/**/*.ts", "examples/**/*.ts"],
+  "include": ["src/**/*.ts", "bin/**/*.ts", "examples/**/*.ts", "scripts/**/*.ts"],
   "exclude": ["viewer/**/*.ts", "tests/**/*.ts", "dist"]
 }

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Voxel Agentic Genesis v0.2 — SDK & MCP Reference</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; background: #0b0f17; color: #f3f4f6; line-height: 1.55; }
+    header { max-width: 1120px; margin: 0 auto; padding: 36px 20px 18px; border-bottom: 1px solid #1f2937; }
+    main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 64px; }
+    h1 { margin: 0 0 8px; font-size: 30px; letter-spacing: -0.02em; }
+    h2 { margin: 32px 0 12px; font-size: 20px; color: #fcd34d; }
+    .sub { color: #9ca3af; margin: 0 0 16px; max-width: 780px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .search { flex: 1; min-width: 240px; padding: 9px 12px; border-radius: 9px; border: 1px solid #334155; background: #131a26; color: #f9fafb; font: inherit; font-size: 14px; }
+    .btn { text-decoration: none; padding: 9px 14px; border-radius: 9px; font-size: 13px; font-weight: 600; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    .btn.primary { background: #f59e0b; color: #111827; border-color: #f59e0b; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+    .card { background: #131a26; border: 1px solid #243044; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+    .card.hidden { display: none; }
+    .sig { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #7dd3fc; font-weight: 600; }
+    .tag { display: inline-block; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 999px; background: rgba(245,158,11,0.16); color: #fcd34d; margin-right: 6px; }
+    .desc { font-size: 13px; color: #cbd5e1; margin: 0; }
+    pre { margin: 0; padding: 10px; border-radius: 8px; background: #0a0e16; border: 1px solid #1e293b; overflow-x: auto; font-size: 12px; color: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Voxel Agentic Genesis <span style="color:#f59e0b">v0.2</span> — SDK &amp; MCP Reference</h1>
+    <p class="sub">Searchable reference for the 7 MCP tools, sandboxed <code>ctx</code> procedural voxel SDK (multi-scale 1× / 0.5× / 0.25× octave ladder, translucent water, local point lights), and Blender/Godot importers.</p>
+    <div class="toolbar">
+      <input id="q" class="search" type="search" placeholder="Filter tools & SDK methods (e.g. archSpan, fillWater, sakuraTree, world_export)…" />
+      <a class="btn primary" href="https://github.com/AAPOFoundation/voxel-agentic-genesis" target="_blank">GitHub Repo</a>
+      <a class="btn" href="../integrations/blender/voxel_agentic_importer.py">Blender 4.x Add-on</a>
+      <a class="btn" href="../integrations/godot/voxel_agentic_import.gd">Godot 4.x Importer</a>
+    </div>
+  </header>
+  <main id="root"></main>
+  <script>
+    const SECTIONS = [
+      {
+        title: 'MCP Tools (stdio & Streamable HTTP /mcp)',
+        items: [
+          { tag: 'mcp', sig: 'world_open({ name, size, seed, fresh, preset })', desc: 'Open or create a sparse 16³-chunked voxel world (up to 512×512×256) and return the SDK cheatsheet & live viewer URL.', code: '{ "name": "kyoto-canal", "size": [168, 152, 84], "preset": "dusk", "fresh": true }' },
+          { tag: 'mcp', sig: 'world_exec({ layer, script, seed?, order? })', desc: 'Execute deterministic JS inside an isolated node:vm sandbox targeting a named layer. Re-running replaces only that layer cleanly.', code: '{ "layer": "bridge", "script": "ctx.prim.archSpan({ x:40, y:6, z:50, axis:\'x\', span:18, width:6, archRise:5, mat:\'stone\', railMat:\'vermilion\' });" }' },
+          { tag: 'mcp', sig: 'world_look({ view: "render"|"query"|"pins", ... })', desc: 'Capture a real WebGL2 PNG render for multimodal self-critique, query exact groundY heights, or read human Co-Edit Pins dropped in the viewer.', code: '{ "view": "pins", "clearPins": true }' },
+          { tag: 'mcp', sig: 'world_scene({ preset, useSkyDome, heroCamera, ... })', desc: 'Set lighting preset (cycladic-noon, mediterranean-gold, golden-hour, dusk, overcast), fog, bloom, AO, and default heroCamera.', code: '{ "preset": "dusk", "useSkyDome": true, "heroCamera": { "eye": [140, 48, 150], "target": [80, 18, 74] } }' },
+          { tag: 'mcp', sig: 'world_export({ format: "glb"|"vox"|"html", path? })', desc: 'Zero-dependency export to binary glTF 2.0 (.glb with baked AO + matte/emissive/translucent PBR), MagicaVoxel (.vox), or offline WebGL2 showcase (.html).', code: '{ "format": "html" }' },
+          { tag: 'mcp', sig: 'world_layer / world_undo', desc: 'Show, hide, reorder, inspect, delete named layers, or cleanly undo up to 20 revisions via JSONL replay.', code: '{ "action": "list" }' }
+        ]
+      },
+      {
+        title: 'v0.2 Universal Geometry, Terrain & Roof Helpers',
+        items: [
+          { tag: 'v0.2 prim', sig: 'ctx.prim.archSpan({ x, y, z, axis, span, width, archRise, mat, deckMat?, railMat?, carveUnder? })', desc: 'Universal parabolic arched span for stone/vermilion footbridges, aqueducts, tunnel vaults, and round Hobbit openings.', code: 'ctx.prim.archSpan({ x: 32, y: 6, z: 48, axis: "x", span: 20, width: 6, archRise: 5, mat: stone, railMat: vermilion, carveUnder: true });' },
+          { tag: 'v0.2 terrain', sig: 'ctx.terrain.fillWater({ x1, z1, x2, z2, waterY, minY?, waterMat })', desc: 'Fills carved canals, coves, rivers, and ponds cleanly up to waterY strictly in AIR cells—never overwrites stone banks or stepping stones.', code: 'const water = ctx.mat("water", { rgb: "#3b8c9a", opacity: 0.58, roughness: 0.08 });\nctx.terrain.fillWater({ x1: 20, z1: 10, x2: 140, z2: 130, waterY: 8, waterMat: water });' },
+          { tag: 'v0.2 arch', sig: 'ctx.arch.pitchedRoof({ x1, z1, x2, z2, y, style: "gable"|"hip"|"pagoda", pitch, overhang, snowCapMat? })', desc: 'Genre-agnostic pitched roof supporting gable, hip, upturned pagoda eaves, gable wall infill, and optional alpine snow caps.', code: 'ctx.arch.pitchedRoof({ x1: 24, z1: 24, x2: 44, z2: 38, y: 22, style: "pagoda", pitch: 0.55, overhang: 2, mat: slate, ridgeMat: gold });' },
+          { tag: 'terrain', sig: 'ctx.terrain.splineRoad({ points, width, mat, altMat?, borderMat?, carveAbove? })', desc: 'Sculpts organic winding hillside roads/lanes with stone retaining walls and returns tangent/normal frames for flanking structures.', code: 'const frames = ctx.terrain.splineRoad({ points: [[10,120],[80,70],[140,24]], width: 7, mat: cobble });' },
+          { tag: 'core', sig: 'ctx.mat(name, { rgb, roughness?, emissive?, opacity?, jitter?, bevel? })', desc: 'Register up to 65,534 custom materials. Set opacity < 0.95 for Schlick-Fresnel alpha-blended water/glass and emissive > 0 for HDR bloom.', code: 'const glow = ctx.mat("shoji", { rgb: "#ffdf9e", emissive: 2.2, roughness: 0.3 });' },
+          { tag: 'lighting', sig: 'ctx.light(x, y, z, { color, intensity, radius })', desc: 'Place up to 48 real warm/colored dynamic point lights scoped to the active layer.', code: 'ctx.light(64, 14, 52, { color: "#ffbe76", intensity: 1.8, radius: 22 });' }
+        ]
+      },
+      {
+        title: 'v0.2 Multi-Scale GPU-Instanced Micro-Voxels (ctx.micro)',
+        items: [
+          { tag: '0.5x foliage', sig: 'ctx.micro.presets.sakuraTree / oakTree / snowPine / palmTree', desc: 'New v0.2 genre-agnostic 0.5× micro-voxel trees (Japanese cherry blossoms, Shire/medieval sprawling oaks, frosted alpine pines, curved coastal/desert palms).', code: 'const sakura = ctx.micro.presets.sakuraTree("sakura", { trunkMat: bark, blossomMats: [pink1, pink2, white] });\nctx.micro.place(sakura, 48, groundY, 62, { scale: 0.5, yawDeg: 35 });' },
+          { tag: '0.5x foliage', sig: 'ctx.micro.presets.cypressTree / oliveTree / bushCluster', desc: 'Mediterranean 0.5× GPU-instanced cypresses, branching olive canopies, and flowering roadside shrubs.', code: 'const olive = ctx.micro.presets.oliveTree("olive", { trunkMat: bark, leafMats: [sage1, sage2] });\nctx.micro.place(olive, 30, 8, 40, { scale: 0.5, yawDeg: 110 });' },
+          { tag: '0.25x props', sig: 'ctx.micro.presets.toroLantern / marketCanopy / ornateStreetLamp / parkBench / flowerBox', desc: 'Fine 0.25×-0.30× rotated architectural filigree props batched via gl.drawArraysInstanced and deduplicated in .glb export.', code: 'const toro = ctx.micro.presets.toroLantern("toro", { stoneMat: stone, glowMat: glow });\nctx.micro.place(toro, 56, 9, 44, { scale: 0.28, yawDeg: 0 });' },
+          { tag: 'custom micro', sig: 'ctx.micro.define(name, [w, d, h], m => ...)', desc: 'Author any custom sub-voxel asset (bonsai, Mars rovers, gondolas, chandeliers, signs) and stamp it with continuous rotation & scale.', code: 'const sign = ctx.micro.define("neon-sign", [8, 2, 16], m => { m.box(0,0,0, 7,15,1, neon); });\nctx.micro.place(sign, 60, 22, 48, { scale: 0.3, yawDeg: 90 });' }
+        ]
+      }
+    ];
+
+    const root = document.getElementById('root');
+    const q = document.getElementById('q');
+    for (const sec of SECTIONS) {
+      const h = document.createElement('h2');
+      h.textContent = sec.title;
+      const grid = document.createElement('div');
+      grid.className = 'cards';
+      for (const it of sec.items) {
+        const card = document.createElement('article');
+        card.className = 'card';
+        card.dataset.search = (it.tag + ' ' + it.sig + ' ' + it.desc + ' ' + it.code).toLowerCase();
+        card.innerHTML = `<div><span class="tag">${it.tag}</span></div><div class="sig">${it.sig}</div><p class="desc">${it.desc}</p><pre><code>${it.code.replace(/</g,'&lt;')}</code></pre>`;
+        grid.appendChild(card);
+      }
+      root.append(h, grid);
+    }
+    q.addEventListener('input', () => {
+      const term = q.value.trim().toLowerCase();
+      for (const card of document.querySelectorAll('.card')) {
+        card.classList.toggle('hidden', Boolean(term) && !card.dataset.search.includes(term));
+      }
+    });
+  </script>
+</body>
+</html>

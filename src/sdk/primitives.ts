@@ -231,5 +231,61 @@ export function createPrimitives(w: VoxelWriter) {
     for (const [x, y, z, v] of snapshot) w.setRaw(x, y, z, v);
   }
 
-  return { box, carveBox, hollowBox, ellipsoid, sphere, cylinder, line, extrude2D, mirror };
+  /**
+   * Universal arched span primitive for stone/timber bridges, viaducts, round Hobbit openings, and gothic vaults.
+   * Spans along `axis` ('x' or 'z') from `start` to `end` at base `y` with rise `archRise` and cross-width `width`.
+   */
+  function archSpan(opts: {
+    x: number;
+    y: number;
+    z: number;
+    axis: 'x' | 'z';
+    span: number;
+    width: number;
+    archRise: number;
+    thickness?: number;
+    mat: MatInput;
+    deckMat?: MatInput;
+    railMat?: MatInput;
+    railHeight?: number;
+    carveUnder?: boolean;
+  }): void {
+    const id = w.resolveMat(opts.mat);
+    const deckId = opts.deckMat !== undefined ? w.resolveMat(opts.deckMat) : id;
+    const railId = opts.railMat !== undefined ? w.resolveMat(opts.railMat) : null;
+    const ox = Math.floor(opts.x);
+    const oy = Math.floor(opts.y);
+    const oz = Math.floor(opts.z);
+    const span = Math.max(4, Math.floor(opts.span));
+    const width = Math.max(1, Math.floor(opts.width));
+    const rise = Math.max(1, Math.floor(opts.archRise));
+    const thick = Math.max(1, Math.floor(opts.thickness ?? 2));
+    const railH = Math.max(1, Math.floor(opts.railHeight ?? 2));
+
+    for (let u = 0; u < span; u++) {
+      const t = span > 1 ? (u / (span - 1)) * 2 - 1 : 0; // -1..1
+      const archY = Math.round(Math.max(0, 1 - t * t) * rise);
+      const deckY = oy + archY + thick;
+      for (let v = 0; v < width; v++) {
+        const px = opts.axis === 'x' ? ox + u : ox + v;
+        const pz = opts.axis === 'x' ? oz + v : oz + u;
+        if (opts.carveUnder) {
+          for (let cy = oy; cy < oy + archY; cy++) w.setRaw(px, cy, pz, CARVE);
+        }
+        for (let dy = 0; dy < thick; dy++) {
+          w.setRaw(px, oy + archY + dy, pz, id);
+        }
+        w.setRaw(px, deckY, pz, deckId);
+        if (railId !== null && (v === 0 || v === width - 1)) {
+          const isPost = u === 0 || u === span - 1 || u % 4 === 0;
+          const rh = isPost ? railH + 1 : railH;
+          for (let ry = 1; ry <= rh; ry++) {
+            if (isPost || ry === railH) w.setRaw(px, deckY + ry, pz, railId);
+          }
+        }
+      }
+    }
+  }
+
+  return { box, carveBox, hollowBox, ellipsoid, sphere, cylinder, line, extrude2D, mirror, archSpan };
 }

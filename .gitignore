@@ -1,8 +1,11 @@
 node_modules/
 dist/
 .voxel-agentic-genesis/
+.env
+.env.*
 exports/
 renders/
+voxelbench/
 *.png
 !docs/**/*.png
 .DS_Store

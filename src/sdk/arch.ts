@@ -1392,8 +1392,98 @@ export function createArch(w: VoxelWriter) {
     });
   }
 
+  /**
+   * Genre-agnostic pitched roof supporting 'gable', 'hip', and 'pagoda' (upturned Japanese/fantasy eaves),
+   * with optional ridge cap, snow dusting (`snowCapMat`), and overhanging rafters.
+   */
+  function pitchedRoof(opts: {
+    x1: number;
+    z1: number;
+    x2: number;
+    z2: number;
+    y: number;
+    style?: 'gable' | 'hip' | 'pagoda';
+    ridgeAxis?: 'x' | 'z';
+    pitch?: number;
+    overhang?: number;
+    eaveSweep?: number;
+    mat: MatInput;
+    ridgeMat?: MatInput;
+    gableWallMat?: MatInput;
+    snowCapMat?: MatInput;
+  }): number {
+    const style = opts.style ?? 'gable';
+    const minX = Math.floor(Math.min(opts.x1, opts.x2));
+    const maxX = Math.floor(Math.max(opts.x1, opts.x2));
+    const minZ = Math.floor(Math.min(opts.z1, opts.z2));
+    const maxZ = Math.floor(Math.max(opts.z1, opts.z2));
+    const baseY = Math.floor(opts.y);
+    const ov = Math.max(0, Math.floor(opts.overhang ?? 1));
+    const pitch = opts.pitch ?? (style === 'pagoda' ? 0.55 : 0.65);
+    const sweep = opts.eaveSweep ?? (style === 'pagoda' ? 1.5 : 0);
+    const id = w.resolveMat(opts.mat);
+    const ridgeId = opts.ridgeMat !== undefined ? w.resolveMat(opts.ridgeMat) : id;
+    const gableId = opts.gableWallMat !== undefined ? w.resolveMat(opts.gableWallMat) : null;
+    const snowId = opts.snowCapMat !== undefined ? w.resolveMat(opts.snowCapMat) : null;
+
+    const spanX = maxX - minX + 1;
+    const spanZ = maxZ - minZ + 1;
+    const ridgeAxis = opts.ridgeAxis ?? (spanX >= spanZ ? 'x' : 'z');
+    const ox1 = minX - ov;
+    const ox2 = maxX + ov;
+    const oz1 = minZ - ov;
+    const oz2 = maxZ + ov;
+    const cx = (minX + maxX) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    const halfX = (ox2 - ox1) * 0.5 || 1;
+    const halfZ = (oz2 - oz1) * 0.5 || 1;
+
+    let maxTopY = baseY;
+    for (let z = oz1; z <= oz2; z++) {
+      for (let x = ox1; x <= ox2; x++) {
+        const dx = Math.abs(x - cx);
+        const dz = Math.abs(z - cz);
+        let distFromEdge: number;
+        let maxHalf: number;
+        if (style === 'gable') {
+          distFromEdge = ridgeAxis === 'x' ? halfZ - dz : halfX - dx;
+          maxHalf = ridgeAxis === 'x' ? halfZ : halfX;
+        } else {
+          const nx = 1 - dx / halfX;
+          const nz = 1 - dz / halfZ;
+          maxHalf = Math.min(halfX, halfZ);
+          distFromEdge = Math.min(nx, nz) * maxHalf;
+        }
+        const normEdge = Math.max(0, Math.min(1, distFromEdge / Math.max(1, maxHalf)));
+        const curve = style === 'pagoda' ? Math.pow(normEdge, 1.32) : normEdge;
+        // Corner flare uplift for pagoda style
+        const cornerDist = Math.hypot(dx / halfX, dz / halfZ);
+        const cornerLift = style === 'pagoda' && cornerDist > 1.05 ? Math.round((cornerDist - 1.05) * sweep * 3) : 0;
+        const ry = baseY + Math.round(curve * maxHalf * pitch) + cornerLift;
+        if (ry > maxTopY) maxTopY = ry;
+
+        const isRidge = style === 'gable'
+          ? (ridgeAxis === 'x' ? dz <= 0.6 : dx <= 0.6)
+          : normEdge > 0.92;
+        w.setRaw(x, ry, z, isRidge ? ridgeId : id);
+        if (ry > baseY) w.setRaw(x, ry - 1, z, id);
+        if (snowId !== null && normEdge > 0.12) w.setRaw(x, ry + 1, z, snowId);
+
+        // Fill gable end triangle walls cleanly
+        if (style === 'gable' && gableId !== null) {
+          const onEnd = ridgeAxis === 'x' ? (x === minX || x === maxX) : (z === minZ || z === maxZ);
+          const insideOther = ridgeAxis === 'x' ? (z >= minZ && z <= maxZ) : (x >= minX && x <= maxX);
+          if (onEnd && insideOther) {
+            for (let gy = baseY; gy < ry - 1; gy++) w.setRaw(x, gy, z, gableId);
+          }
+        }
+      }
+    }
+    return maxTopY;
+  }
+
   return {
-    roof, barrelTileRoof, recessedWindow, doorway, stairs, pergola, arch, column, chimney, lantern,
+    roof, barrelTileRoof, pitchedRoof, recessedWindow, doorway, stairs, pergola, arch, column, chimney, lantern,
     streetLamp, marketStall, mediterraneanHouse, townhouse, templeRuin, windmill, bellTower, set, carve
   };
 }

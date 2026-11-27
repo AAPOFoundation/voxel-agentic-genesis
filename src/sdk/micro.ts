@@ -335,6 +335,179 @@ export function createMicroApi(opts: {
           }
         }
       });
+    },
+
+    /** 0.5x-octave Japanese cherry blossom (Sakura) tree with dark crooked trunk & layered pink-white blossom clouds. */
+    sakuraTree(name: string, p: { trunkMat: MatInput; blossomMats: MatInput[]; height?: number }): string {
+      const h = Math.max(24, Math.min(48, Math.floor(p.height ?? 34)));
+      const side = 32;
+      const cx = 16;
+      const cz = 16;
+      const trunkH = Math.floor(h * 0.48);
+      return define(name, [side, side, h + 4], m => {
+        m.line(cx, 0, cz, cx + 2, trunkH, cz - 1, p.trunkMat, 1.35);
+        m.line(cx + 2, trunkH - 3, cz - 1, cx + 8, trunkH + 5, cz + 4, p.trunkMat, 0.9);
+        m.line(cx + 1, trunkH - 2, cz, cx - 7, trunkH + 6, cz - 3, p.trunkMat, 0.9);
+        m.line(cx + 2, trunkH, cz - 1, cx - 1, trunkH + 7, cz + 6, p.trunkMat, 0.8);
+        const clouds: [number, number, number, number, number][] = [
+          [cx + 1, trunkH + 9, cz, 8.5, 4.4],
+          [cx + 8, trunkH + 6, cz + 4, 6.8, 3.6],
+          [cx - 7, trunkH + 7, cz - 3, 6.8, 3.6],
+          [cx - 1, trunkH + 8, cz + 6, 6.0, 3.2],
+          [cx + 4, trunkH + 6, cz - 6, 5.8, 3.2]
+        ];
+        for (const [lx, ly, lz, rx, ry] of clouds) {
+          const irx = Math.ceil(rx);
+          const iry = Math.ceil(ry);
+          for (let dy = -iry; dy <= iry; dy++) {
+            for (let dz = -irx; dz <= irx; dz++) {
+              for (let dx = -irx; dx <= irx; dx++) {
+                const d = Math.hypot(dx / rx, dy / ry, dz / rx);
+                if (d <= 0.94 + (opts.rng() - 0.5) * 0.28 && opts.rng() < 0.88) {
+                  const topBias = (dy + iry) / Math.max(1, iry * 2);
+                  const idx = Math.min(p.blossomMats.length - 1, Math.max(0, Math.floor((topBias * 0.65 + opts.rng() * 0.45) * p.blossomMats.length)));
+                  m.set(Math.round(lx + dx), Math.round(ly + dy), Math.round(lz + dz), p.blossomMats[idx]);
+                }
+              }
+            }
+          }
+        }
+      });
+    },
+
+    /** 0.5x-octave grand sprawling hillside oak (ideal for Shire Party Tree / medieval meadows). */
+    oakTree(name: string, p: { trunkMat: MatInput; leafMats: MatInput[]; height?: number }): string {
+      const h = Math.max(28, Math.min(56, Math.floor(p.height ?? 42)));
+      const side = 40;
+      const cx = 20;
+      const cz = 20;
+      const trunkH = Math.floor(h * 0.44);
+      return define(name, [side, side, h + 4], m => {
+        m.cylinder(cx, 0, cz, 2.3, trunkH, p.trunkMat);
+        // Flared roots
+        for (const [rx, rz] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) {
+          m.line(cx, 3, cz, cx + rx, 0, cz + rz, p.trunkMat, 1.1);
+        }
+        const branches: [number, number, number, number][] = [
+          [cx, trunkH + 11, cz, 10.5],
+          [cx + 8, trunkH + 7, cz + 4, 8.0],
+          [cx - 8, trunkH + 8, cz - 3, 8.0],
+          [cx + 3, trunkH + 7, cz - 8, 7.2],
+          [cx - 4, trunkH + 6, cz + 8, 7.2]
+        ];
+        for (const [bx, by, bz, br] of branches) {
+          m.line(cx, trunkH - 2, cz, bx, by - 3, bz, p.trunkMat, 1.0);
+          const ir = Math.ceil(br);
+          for (let dy = -ir; dy <= ir; dy++) {
+            for (let dz = -ir; dz <= ir; dz++) {
+              for (let dx = -ir; dx <= ir; dx++) {
+                const d = Math.hypot(dx, dy * 1.25, dz);
+                if (d <= br + (opts.rng() - 0.5) * 1.2 && opts.rng() < 0.87) {
+                  const topBias = (dy + ir) / Math.max(1, ir * 2);
+                  const idx = Math.min(p.leafMats.length - 1, Math.max(0, Math.floor((topBias * 0.55 + opts.rng() * 0.55) * p.leafMats.length)));
+                  m.set(Math.round(bx + dx), Math.round(by + dy), Math.round(bz + dz), p.leafMats[idx]);
+                }
+              }
+            }
+          }
+        }
+      });
+    },
+
+    /** 0.5x-octave tiered alpine conifer pine with optional fresh snow dusting. */
+    snowPine(name: string, p: { trunkMat: MatInput; needleMats: MatInput[]; snowMat?: MatInput; height?: number }): string {
+      const h = Math.max(24, Math.min(54, Math.floor(p.height ?? 38)));
+      const side = 24;
+      const cx = 12;
+      const cz = 12;
+      return define(name, [side, side, h + 2], m => {
+        m.cylinder(cx, 0, cz, 1.4, Math.floor(h * 0.75), p.trunkMat);
+        for (let y = 5; y < h; y++) {
+          const t = (y - 5) / Math.max(1, h - 6);
+          const tier = 1 - ((y - 5) % 5) * 0.14;
+          const r = Math.max(0.6, (1 - t) * 8.6 * tier);
+          const ir = Math.ceil(r);
+          const snowLayer = p.snowMat !== undefined && (y - 5) % 5 === 4;
+          for (let dz = -ir; dz <= ir; dz++) {
+            for (let dx = -ir; dx <= ir; dx++) {
+              const d = Math.hypot(dx, dz);
+              if (d <= r + (opts.rng() - 0.5) * 0.8) {
+                const useSnow = snowLayer && d >= r * 0.45 && opts.rng() < 0.82;
+                const mat = useSnow ? p.snowMat! : p.needleMats[Math.floor(opts.rng() * p.needleMats.length)];
+                m.set(cx + dx, y, cz + dz, mat);
+              }
+            }
+          }
+        }
+        m.set(cx, h, cz, p.snowMat ?? p.needleMats[0]);
+      });
+    },
+
+    /** 0.5x-octave coastal/desert date palm with curved ringed trunk & arching frond crown. */
+    palmTree(name: string, p: { trunkMat: MatInput; frondMats: MatInput[]; height?: number }): string {
+      const h = Math.max(24, Math.min(52, Math.floor(p.height ?? 36)));
+      const side = 32;
+      const cx = 16;
+      const cz = 16;
+      const topX = cx + 4;
+      const topZ = cz + 2;
+      return define(name, [side, side, h + 6], m => {
+        for (let y = 0; y <= h - 6; y++) {
+          const t = y / Math.max(1, h - 6);
+          const bx = Math.round(cx + Math.sin(t * Math.PI * 0.65) * 4);
+          const bz = Math.round(cz + t * 2);
+          m.box(bx, y, bz, bx + 1, y, bz + 1, p.trunkMat);
+        }
+        const crownY = h - 5;
+        for (let a = 0; a < 8; a++) {
+          const ang = (a / 8) * Math.PI * 2;
+          const dx = Math.cos(ang);
+          const dz = Math.sin(ang);
+          for (let s = 1; s <= 11; s++) {
+            const fx = Math.round(topX + dx * s);
+            const fz = Math.round(topZ + dz * s);
+            const fy = Math.round(crownY + Math.sin((s / 11) * Math.PI) * 3.8 - (s / 11) * 3.2);
+            const mat = p.frondMats[Math.floor(opts.rng() * p.frondMats.length)];
+            m.set(fx, fy, fz, mat);
+            if (s >= 3 && s <= 9) {
+              m.set(fx + Math.round(-dz), fy, fz + Math.round(dx), mat);
+              m.set(fx + Math.round(dz), fy - 1, fz + Math.round(-dx), mat);
+            }
+          }
+        }
+      });
+    },
+
+    /** 0.25x-octave carved Japanese stone Toro garden lantern with warm glowing firebox. */
+    toroLantern(name: string, p: { stoneMat: MatInput; glowMat: MatInput }): string {
+      return define(name, [10, 10, 20], m => {
+        m.box(2, 0, 2, 7, 1, 7, p.stoneMat); // plinth
+        m.box(4, 2, 4, 5, 8, 5, p.stoneMat); // pillar
+        m.box(2, 9, 2, 7, 10, 7, p.stoneMat); // platform
+        m.box(3, 11, 3, 6, 14, 6, p.glowMat); // glowing firebox
+        for (const [cx, cz] of [[3, 3], [6, 3], [3, 6], [6, 6]]) m.box(cx, 11, cz, cx, 14, cz, p.stoneMat);
+        m.box(1, 15, 1, 8, 16, 8, p.stoneMat); // wide pagoda cap
+        m.box(2, 17, 2, 7, 17, 7, p.stoneMat);
+        m.box(4, 18, 4, 5, 19, 5, p.stoneMat); // finial
+      });
+    },
+
+    /** 0.25x-octave striped timber market/café stall canopy (rotatable!). */
+    marketCanopy(name: string, p: { woodMat: MatInput; stripeA: MatInput; stripeB: MatInput; counterMat?: MatInput }): string {
+      const counter = p.counterMat ?? p.woodMat;
+      return define(name, [22, 14, 18], m => {
+        for (const [px, pz] of [[1, 1], [20, 1], [1, 12], [20, 12]]) {
+          m.box(px, 0, pz, px, 14, pz, p.woodMat);
+        }
+        m.box(1, 0, 1, 20, 5, 5, counter); // front counter
+        for (let x = 0; x <= 21; x++) {
+          const mat = Math.floor(x / 2) % 2 === 0 ? p.stripeA : p.stripeB;
+          for (let z = 0; z <= 13; z++) {
+            const ry = 17 - Math.floor((z / 13) * 3);
+            m.set(x, ry, z, mat);
+          }
+        }
+      });
     }
   };
 
