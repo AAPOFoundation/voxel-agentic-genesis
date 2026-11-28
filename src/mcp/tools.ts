@@ -4,13 +4,13 @@ import type { Session } from './session.js';
 import type { World } from '../core/world.js';
 
 export const SERVER_INSTRUCTIONS = [
-  'voxel-agentic-genesis v0.3: layered procedural voxel studio. Axes: x right, y UP, z forward. World size is [w(x), d(z), h(y)].',
-  'SCALE CONTRACT: 1 voxel ≈ 0.3 m (storey=8, door=3x6, lamp post=10). Use macro voxels for mass (terrain, walls, roofs, water) and ctx.micro (scale 0.25–0.5) for EVERY thin, curved, or repeated detail (trees, lamps, boats, railings, furniture, vehicles, antennae) — a finished diorama typically has 30+ micro-instances.',
-  'LAYER CONTRACT: (1) Layers composite in ascending order; ctx.query sees only layers BELOW the current layer. Put terrain, hero structures, foliage, and props in separate layers. (2) Never hardcode y: ground objects at ctx.query.groundY(x,z)+1, ctx.scatter(...), or ctx.micro.place(name, x, "ground", z, ...). (3) ctx.shared persists across layers for sharing canal splines, building footprints, and window anchors. (4) Materials are global; use ctx.rng() (Math.random is seeded to ctx.rng). (5) console.log() and `return {...}` are echoed in world_exec; errors report exact script line numbers.',
+  'voxel-agentic-genesis v0.4: layered procedural voxel studio. Axes: x right, y UP, z forward. World size is [w(x), d(z), h(y)].',
+  'SCALE CONTRACT: 1 voxel ≈ 0.3 m (storey=8, door=3x6, lamp post=10). Use macro voxels for mass (terrain, walls, roofs, water) and ctx.micro (scale 0.125–0.5) for EVERY thin, curved, or repeated detail (0.5x foliage, 0.25x props/boats/vehicles, 0.125x cables/mullions/catenary string lights) — a finished diorama typically has 40+ micro-instances.',
+  'LAYER CONTRACT: (1) Layers composite in ascending order; ctx.query sees only layers BELOW the current layer. Put terrain, hero structures, foliage, and props in separate layers (or use world_exec_batch to build multiple layers in one turn!). Use append:true in world_exec to patch an existing layer cleanly without rewriting it. (2) Never hardcode y: ground objects at ctx.query.groundY(x,z)+1, ctx.scatter(...), or ctx.micro.place(name, x, "ground", z, ...). (3) ctx.shared persists across layers for sharing canal splines, building footprints, and window anchors. (4) Materials are global; Math.random is seeded to ctx.rng. (5) console.log() and `return {...}` are echoed in world_exec; errors report exact line:col + source snippet.',
+  'PLINTHS, CURVES & FILIGREE: Use ctx.terrain.plinth({ shape:"rounded"|"organic" }) for sculpted diorama islands instead of raw square slabs, ctx.prim.dome for hollow geodesic shells, ctx.prim.portal for round/gothic openings, ctx.arch.bridge for arbitrary-direction arched bridges, ctx.terrain.channel for non-leaking canals, and ctx.micro.catenary for 0.125x drooping string lights.',
   'GLASS vs WATER: For see-through glass domes/windows use opacity 0.15–0.28, surface:"glass", jitter:0, bevel:0, 1 voxel thick — and put visible content inside! For water/canals/rivers use opacity 0.55–0.70, surface:"water" over a dark seabed.',
-  'CURVES & ARCHES: Prefer ctx.prim.dome (hollow geodesic/ribbed shells), ctx.prim.portal (round Hobbit doors, semicircular/gothic arches), ctx.prim.revolve (dishes/spires), ctx.arch.bridge (stepped arched bridges between any two banks), and ctx.terrain.channel (Catmull-Rom canals with non-leaking water).',
-  'LIGHTS & PRESETS: Top 48 camera-relevant ctx.light point lights render per frame — use 1 warm light per lantern cluster paired with emissive voxels (1.2–2.2). Use preset:"twilight" for dramatic glowing lantern scenes, and set useSkyDome:true for outdoor worlds.',
-  'VISION LOOP: Build cleanly → read warnings/logs in world_exec → call world_look({ preset:"hero" }) (or views:["hero","top"]) and read the spatial coverage JSON to ensure no hero landmarks or rivers are clipped → save your verified heroCamera in world_scene.'
+  'LIGHTS & MOOD: Top 48 camera-relevant ctx.light point lights render per frame — pair 15–35 warm local lights with emissive voxels (1.2–2.2) for rich twilight/golden-hour depth. Use preset:"twilight" for dramatic glowing lantern scenes, set useSkyDome:true, and optionally set titleCard in world_scene.',
+  'VISION LOOP: Build cleanly → read warnings/logs in world_exec → call world_look({ preset:"hero" }) (or views:["hero","top"]) and read the spatial coverage & lighting mood JSON → save your verified heroCamera in world_scene.'
 ].join(' ');
 
 export const SDK_CHEATSHEET = `SDK inside world_exec (ctx) — options objects use EXACT keys below (NaN args throw; 0-voxel calls warn):
@@ -42,17 +42,19 @@ ARCH (ctx.arch):
   arch({cx,y,cz,axis:'x'|'z',span,height,thickness?,mat,carveInterior?})  chimney({x,y,z,height,mat,capMat?,width?})
   genre kits: barrelTileRoof, mediterraneanHouse, townhouse, templeRuin, windmill, bellTower, marketStall, pergola, streetLamp, lantern
 TERRAIN (ctx.terrain):
+  plinth({x1,z1,x2,z2,baseY?,height,shape?:'rounded'|'organic'|'octagonal',cornerRadius?,organicAmp?,topMat,sideMat,subMat?}) -> {cx,cz,topY}
   fbmHeightmap({x1,z1,x2,z2,baseY,amplitude,scale?,octaves?,fillMat,topMat?,slopeMat?})
   sculptHillside({x1,z1,x2,z2,heightFn:(x,z)=>y,fillMat,topMat,slopeMat?,waterY?,waterMat?,seabedMat?})
   terrace({cx,cz,rx,rz,y,wallMat,fillMat,topMat?,copingMat?,shape?:'rect'|'ellipse',carveAbove?})
   splineRoad({points:[[x,z]|[x,z,y],...],width,mat,cobbleAltMat?,borderMat?,wallMat?,carveAbove?}) -> frames[{x,y,z,tx,tz,nx,nz,dist}]
   channel({points:[[x,z],...],width,depth,waterMat,waterLevel?,bedMat,wallMat?,copingMat?,quayWidth?,quayMat?}) -> frames
   fillWater({x1,z1,x2,z2,waterY,waterMat})
-SCATTER (ctx.scatter — guaranteed grounded, non-water, slope & clearance checked):
-  ctx.scatter({ region:[x1,z1,x2,z2]|{cx,cz,r}|{frames,side:1|-1|0,offset:[min,max]}, spacing, count?, on?:[matNames], avoid?:[matNames], maxSlope?:3, clearance?:3, place:({x,y,z,i,rng})=>... }) -> {placed,rejected}
-MICRO-VOXELS (ctx.micro — GPU-instanced, freely rotatable, bottom-center pivot!):
+SCATTER (ctx.scatter — terrain-safe by default, non-water, slope & clearance checked):
+  ctx.scatter({ region:[x1,z1,x2,z2]|{cx,cz,r}|{frames,side:1|-1|0,offset:[min,max]}, spacing, count?, on?:[matNames], avoid?:[matNames], layers?, excludeLayers?, terrainOnly?:true, maxSlope?:3, clearance?:3, place:({x,y,z,i,rng})=>... }) -> {placed,rejected}
+MICRO-VOXELS (ctx.micro — GPU-instanced, freely rotatable, scale 0.125..0.5, bottom-center pivot!):
   Define custom prop: const id = ctx.micro.define('rover', [16,24,12], m => { m.box(2,2,2,13,6,21,'body'); m.cylinder(...); });
   Place grounded:     ctx.micro.place(id, x, 'ground', z, { scale:0.25, yawDeg:35, paletteMap:{ body:'orange' } });
+  Catenary cables:    ctx.micro.catenary({ from:[x0,y0,z0], to:[x1,y1,z1], sag?, wireMat, bulbMat?, bulbEvery?:3, scale?:0.125 }) -> {asset,bulbPositions}
   m supports: m.w, m.d, m.h, m.set, m.box, m.hollowBox, m.sphere, m.ellipsoid, m.cylinder, m.line (max 96³).
   Presets (call to register -> returns asset name, then ctx.micro.place(name, x, 'ground', z, {scale})):
     0.5x trees: cypressTree|oliveTree|oakTree(n,{trunkMat,leafMats,height?}), sakuraTree(n,{trunkMat,blossomMats}), snowPine(n,{trunkMat,needleMats,snowMat?}), palmTree(n,{trunkMat,frondMats}), bushCluster(n,{leafMats,flowerMats?})
@@ -117,6 +119,12 @@ function buildLookTelemetry(w: World, spec: CameraSpec) {
   }
   if (totalLights > 48) {
     warnings.push(`LIGHTS: ${totalLights} active lights; top 48 near camera render (${totalLights - 48} culled).`);
+  }
+  const moodyPreset = w.scene.preset === 'twilight' || w.scene.preset === 'dusk' || w.scene.preset === 'golden-hour';
+  if (moodyPreset && totalLights < 10 && w.composite.countSolid() > 30000) {
+    warnings.push(
+      `LOW_MOOD_CONTRAST: "${w.scene.preset}" scene has only ${totalLights} point lights — add 12–28 warm local ctx.light pools near windows, lanterns, and water (or try preset:"twilight") for stronger atmospheric depth.`
+    );
   }
   const eyeSolid = !w.composite.isAir(Math.floor(eye[0]), Math.floor(eye[1]), Math.floor(eye[2]));
   if (eyeSolid) warnings.push('CAMERA: eye position is inside a solid voxel!');
@@ -187,9 +195,45 @@ export const TOOL_DEFINITIONS = [
         layer: { type: 'string', description: 'Named layer, e.g. "terrain", "architecture", "foliage", "props".' },
         script: { type: 'string', description: 'JavaScript body receiving `ctx`.' },
         seed: { type: 'integer', description: 'Optional deterministic seed for this layer.' },
-        order: { type: 'number', description: 'Optional numeric composite order (higher draws over lower).' }
+        order: { type: 'number', description: 'Optional numeric composite order (higher draws over lower).' },
+        append: { type: 'boolean', description: 'If true and layer exists, append this patch to the existing layer script instead of replacing it.' }
       },
       required: ['layer', 'script'],
+      additionalProperties: false
+    }
+  },
+  {
+    name: 'world_exec_batch',
+    description:
+      'Execute multiple named layer scripts sequentially in a single tool round-trip (great for building terrain + architecture + details cleanly with lower latency). Returns per-layer summaries, micro/light counts, and lint warnings.',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        layers: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 8,
+          items: {
+            type: 'object',
+            properties: {
+              layer: { type: 'string' },
+              script: { type: 'string' },
+              seed: { type: 'integer' },
+              order: { type: 'number' },
+              append: { type: 'boolean' }
+            },
+            required: ['layer', 'script'],
+            additionalProperties: false
+          }
+        }
+      },
+      required: ['layers'],
       additionalProperties: false
     }
   },
@@ -252,6 +296,16 @@ export const TOOL_DEFINITIONS = [
             projection: { type: 'string', enum: ['isometric', 'perspective'] }
           },
           required: ['eye', 'target'],
+          additionalProperties: false
+        },
+        titleCard: {
+          type: 'object',
+          description: 'Optional editorial corner title overlay shown in viewer & exported .html (never alters .glb geometry).',
+          properties: {
+            title: { type: 'string' },
+            subtitle: { type: 'string' }
+          },
+          required: ['title'],
           additionalProperties: false
         }
       },
@@ -380,9 +434,28 @@ export async function dispatchTool(
         layer: String(args.layer ?? ''),
         script: String(args.script ?? ''),
         seed: args.seed !== undefined ? Number(args.seed) : undefined,
-        order: args.order !== undefined ? Number(args.order) : undefined
+        order: args.order !== undefined ? Number(args.order) : undefined,
+        append: Boolean(args.append)
       });
       return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+    }
+
+    if (name === 'world_exec_batch') {
+      const list = Array.isArray(args.layers) ? (args.layers as Array<Record<string, unknown>>) : [];
+      if (list.length === 0) throw new Error('world_exec_batch requires a non-empty layers array.');
+      const results = [];
+      for (const item of list) {
+        results.push(
+          session.execLayer({
+            layer: String(item.layer ?? ''),
+            script: String(item.script ?? ''),
+            seed: item.seed !== undefined ? Number(item.seed) : undefined,
+            order: item.order !== undefined ? Number(item.order) : undefined,
+            append: Boolean(item.append)
+          })
+        );
+      }
+      return { content: [{ type: 'text', text: JSON.stringify({ count: results.length, results }, null, 2) }] };
     }
 
     if (name === 'world_layer') {

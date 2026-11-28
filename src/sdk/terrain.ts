@@ -549,5 +549,79 @@ export function createTerrain(
     return sampled.map(s => ({ ...s, y: waterY }));
   }
 
-  return { fbmHeightmap, sculptHillside, terrace, splineRoad, lavenderBed, fillWater, channel };
+  /**
+   * v0.4.0 Sculpted diorama island plinth (rounded rectangle, organic rocky perimeter, or octagonal)
+   * eliminating harsh raw slab edges in a single call.
+   */
+  function plinth(opts: {
+    x1: number;
+    z1: number;
+    x2: number;
+    z2: number;
+    baseY?: number;
+    height: number;
+    shape?: 'rounded' | 'organic' | 'octagonal';
+    cornerRadius?: number;
+    organicAmp?: number;
+    topMat: MatInput;
+    sideMat: MatInput;
+    subMat?: MatInput;
+  }): { cx: number; cz: number; topY: number } {
+    const loX = Math.floor(Math.min(opts.x1, opts.x2));
+    const hiX = Math.floor(Math.max(opts.x1, opts.x2));
+    const loZ = Math.floor(Math.min(opts.z1, opts.z2));
+    const hiZ = Math.floor(Math.max(opts.z1, opts.z2));
+    const baseY = Math.floor(opts.baseY ?? 0);
+    const height = Math.max(2, Math.floor(opts.height));
+    const topY = baseY + height - 1;
+    const shape = opts.shape ?? 'rounded';
+    const topId = w.resolveMat(opts.topMat);
+    const sideId = w.resolveMat(opts.sideMat);
+    const subId = opts.subMat !== undefined ? w.resolveMat(opts.subMat) : sideId;
+
+    const cx = (loX + hiX) * 0.5;
+    const cz = (loZ + hiZ) * 0.5;
+    const rx = Math.max(2, (hiX - loX) * 0.5);
+    const rz = Math.max(2, (hiZ - loZ) * 0.5);
+    const cr = Math.min(rx * 0.85, rz * 0.85, opts.cornerRadius ?? Math.min(rx, rz) * 0.28);
+    const orgAmp = opts.organicAmp ?? 0.14;
+
+    const insideMask = (x: number, z: number): boolean => {
+      const dx = Math.abs(x - cx);
+      const dz = Math.abs(z - cz);
+      if (shape === 'octagonal') {
+        return dx <= rx && dz <= rz && dx + dz <= rx + rz - cr * 0.85;
+      }
+      if (shape === 'organic') {
+        const ang = Math.atan2(z - cz, x - cx);
+        const n = noise.fbm2D(Math.cos(ang) * 1.8 + 4.1, Math.sin(ang) * 1.8 - 2.3, 3);
+        const mod = 1.0 + n * orgAmp;
+        const nx = dx / (rx * mod);
+        const nz = dz / (rz * mod);
+        return Math.pow(nx, 3.2) + Math.pow(nz, 3.2) <= 1.0;
+      }
+      // Rounded rectangle SDF
+      const qx = Math.max(0, dx - (rx - cr));
+      const qz = Math.max(0, dz - (rz - cr));
+      return qx * qx + qz * qz <= cr * cr;
+    };
+
+    for (let z = loZ; z <= hiZ; z++) {
+      for (let x = loX; x <= hiX; x++) {
+        if (!insideMask(x, z)) continue;
+        const onEdge =
+          !insideMask(x + 1, z) ||
+          !insideMask(x - 1, z) ||
+          !insideMask(x, z + 1) ||
+          !insideMask(x, z - 1);
+        for (let y = baseY; y <= topY; y++) {
+          const id = y === topY ? topId : (onEdge || y >= topY - 2 ? sideId : subId);
+          w.setRaw(x, y, z, id);
+        }
+      }
+    }
+    return { cx: Math.round(cx), cz: Math.round(cz), topY };
+  }
+
+  return { fbmHeightmap, sculptHillside, terrace, splineRoad, lavenderBed, fillWater, channel, plinth };
 }

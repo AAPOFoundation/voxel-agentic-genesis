@@ -117,7 +117,7 @@ export class Session {
     return this.world;
   }
 
-  execLayer(opts: { layer: string; script: string; seed?: number; order?: number }) {
+  execLayer(opts: { layer: string; script: string; seed?: number; order?: number; append?: boolean }) {
     const w = this.requireWorld();
     const res = w.execLayer(opts);
     this.writeLog(w);

@@ -109,13 +109,77 @@ export function createMicroApi(opts: {
     opts.layerInstances.push({
       asset: name,
       pos: [x, resolvedY, z],
-      scale: Math.max(0.08, Math.min(4.0, placeOpts?.scale ?? 0.25)),
+      scale: Math.max(0.06, Math.min(4.0, placeOpts?.scale ?? 0.25)),
       yawDeg: placeOpts?.yawDeg ?? 0,
       pitchDeg: placeOpts?.pitchDeg,
       rollDeg: placeOpts?.rollDeg,
       pivot: placeOpts?.pivot,
       paletteMap: idMap
     });
+  }
+
+  let catenarySeq = 0;
+  /**
+   * v0.4.0 Sub-voxel filigree catenary cable / festoon string lights between two 3D points.
+   * Renders at 0.125x micro-voxel resolution so drooping wires & hanging glowing bulbs stay razor-thin
+   * while remaining 100% GPU-instanced and .glb exportable!
+   */
+  function catenary(cOpts: {
+    from: Vec3;
+    to: Vec3;
+    sag?: number;
+    wireMat: MatInput;
+    bulbMat?: MatInput;
+    bulbEvery?: number;
+    scale?: number;
+  }): { asset: string; bulbPositions: Vec3[] } {
+    const scale = Math.max(0.08, Math.min(0.5, cOpts.scale ?? 0.125));
+    const [x0, y0, z0] = cOpts.from;
+    const [x1, y1, z1] = cOpts.to;
+    const horizDist = Math.hypot(x1 - x0, z1 - z0);
+    const sag = Math.max(0.2, cOpts.sag ?? Math.max(0.8, horizDist * 0.12));
+    const yawRad = Math.atan2(x1 - x0, z1 - z0);
+    const yawDeg = (yawRad * 180) / Math.PI;
+
+    const minY = Math.min(y0, y1) - sag - 0.5;
+    const maxY = Math.max(y0, y1) + 0.5;
+    const spanMicro = Math.max(4, Math.min(92, Math.ceil(horizDist / scale) + 2));
+    const heightMicro = Math.max(4, Math.min(92, Math.ceil((maxY - minY) / scale) + 2));
+    const assetName = `__catenary_${++catenarySeq}`;
+    const bulbEvery = Math.max(1, cOpts.bulbEvery ?? 3);
+    const bulbPositions: Vec3[] = [];
+
+    define(assetName, [4, spanMicro, heightMicro], m => {
+      const steps = Math.max(12, spanMicro * 2);
+      let nextBulbDist = bulbEvery * 0.5;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const wy = y0 + (y1 - y0) * t - 4 * sag * t * (1 - t);
+        const lz = Math.min(spanMicro - 1, Math.max(0, Math.round(t * (spanMicro - 1))));
+        const ly = Math.min(heightMicro - 1, Math.max(0, Math.round((wy - minY) / scale)));
+        m.set(1, ly, lz, cOpts.wireMat);
+        if (cOpts.bulbMat !== undefined) {
+          const distAlong = t * horizDist;
+          if (distAlong >= nextBulbDist && t > 0.06 && t < 0.94) {
+            nextBulbDist += bulbEvery;
+            if (ly >= 1) m.set(1, ly - 1, lz, cOpts.bulbMat);
+            if (ly >= 2) m.set(1, ly - 2, lz, cOpts.bulbMat);
+            bulbPositions.push([
+              x0 + (x1 - x0) * t,
+              wy - scale * 1.5,
+              z0 + (z1 - z0) * t
+            ]);
+          }
+        }
+      }
+    });
+
+    place(assetName, x0, minY, z0, {
+      scale,
+      yawDeg,
+      pivot: [1.5, 0, 0]
+    });
+    return { asset: assetName, bulbPositions };
   }
 
   /** Curated fine-scale (~0.25x-0.30x) parametric Mediterranean micro-voxel starter props. */
@@ -535,5 +599,5 @@ export function createMicroApi(opts: {
     }
   };
 
-  return { define, place, presets };
+  return { define, place, catenary, presets };
 }

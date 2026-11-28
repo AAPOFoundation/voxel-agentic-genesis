@@ -72,6 +72,10 @@ export interface SceneConfig {
     fov?: number;
     projection?: ProjectionMode;
   };
+  titleCard?: {
+    title: string;
+    subtitle?: string;
+  };
 }
 
 export type CameraPresetName =

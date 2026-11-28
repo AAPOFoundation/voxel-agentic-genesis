@@ -371,7 +371,7 @@ export function exportGlb(world: World): ExportResult {
   const gltfJson = {
     asset: {
       version: '2.0',
-      generator: 'voxel-agentic-genesis 0.3.0'
+      generator: 'voxel-agentic-genesis 0.4.0'
     },
     ...(usesEmissiveExt ? { extensionsUsed: ['KHR_materials_emissive_strength'] } : {}),
     scene: 0,

@@ -36,6 +36,9 @@ const pinForm = document.getElementById('pin-form') as HTMLFormElement;
 const pinNoteInput = document.getElementById('pin-note-input') as HTMLInputElement;
 const pinsList = document.getElementById('pins-list')!;
 const pinsOverlay = document.getElementById('pins-overlay')!;
+const titleCardEl = document.getElementById('title-card');
+const titleCardMainEl = document.getElementById('title-card-main');
+const titleCardSubEl = document.getElementById('title-card-sub');
 
 const renderer = new VoxelGLRenderer(canvas);
 let currentState: WorldWireState | null = null;
@@ -56,6 +59,15 @@ function resize(): void {
 }
 
 function updateHud(state: WorldWireState): void {
+  if (titleCardEl && titleCardMainEl && titleCardSubEl) {
+    if (state.scene.titleCard?.title) {
+      titleCardMainEl.textContent = state.scene.titleCard.title;
+      titleCardSubEl.textContent = state.scene.titleCard.subtitle ?? '';
+      titleCardEl.classList.remove('hidden');
+    } else {
+      titleCardEl.classList.add('hidden');
+    }
+  }
   if (isHeadless) return;
   worldNameEl.textContent = state.config.name;
   worldStatsEl.textContent =

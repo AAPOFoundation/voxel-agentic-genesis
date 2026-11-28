@@ -107,7 +107,7 @@ describe('v0.3.0 cross-model engine, shader, camera & SDK upgrades', () => {
     const dv = new DataView(glb.bytes.buffer, glb.bytes.byteOffset, glb.bytes.byteLength);
     const jsonLen = dv.getUint32(12, true);
     const gltf = JSON.parse(new TextDecoder().decode(glb.bytes.subarray(20, 20 + jsonLen)));
-    expect(gltf.asset.generator).toContain('0.3.0');
+    expect(gltf.asset.generator).toContain('voxel-agentic-genesis 0.');
     expect(gltf.extensionsUsed).toContain('KHR_materials_emissive_strength');
     expect(gltf.accessors.some((a: { type: string }) => a.type === 'VEC4')).toBe(true);
     expect(gltf.materials.some((m: { name: string }) => m.name === 'voxel_emissive_lamp_glow')).toBe(true);

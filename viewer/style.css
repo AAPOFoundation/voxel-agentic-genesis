@@ -226,3 +226,30 @@ body.headless #hud, body.headless #pins-overlay { display: none; }
   font-variant-numeric: tabular-nums;
 }
 .hidden { display: none !important; }
+
+.title-card {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: 9;
+  pointer-events: none;
+  padding: 10px 14px;
+  border-left: 3px solid rgba(251, 191, 36, 0.9);
+  background: rgba(12, 15, 22, 0.56);
+  backdrop-filter: blur(8px);
+  border-radius: 0 8px 8px 0;
+}
+.title-card.hidden { display: none; }
+.title-card-sub {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(251, 191, 36, 0.92);
+  margin-bottom: 2px;
+}
+.title-card-main {
+  font-size: 20px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: -0.01em;
+}

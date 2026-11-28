@@ -488,6 +488,13 @@ void main() {
       float sunDot = max(dot(rayDir, normalize(uSunDir)), 0.0);
       sky += sunLin * (pow(sunDot, 10.0) * 0.34 + pow(sunDot, 120.0) * 1.0);
 
+      // Subtle atmospheric distant horizon ridge silhouette for depth framing
+      float az = atan(rayDir.z, rayDir.x);
+      float ridgeH = 0.025 + 0.032 * vnoise(vec2(az * 2.4 + 3.1, 1.7)) + 0.016 * vnoise(vec2(az * 6.5 - 1.2, 4.3));
+      float ridgeMask = (1.0 - smoothstep(ridgeH - 0.006, ridgeH + 0.008, rayDir.y)) * smoothstep(-0.04, 0.01, rayDir.y);
+      vec3 ridgeCol = mix(horLin * 0.76, topLin * 0.62, 0.35);
+      sky = mix(sky, ridgeCol, ridgeMask * 0.32);
+
       if (rayDir.y > 0.04) {
         vec2 cloudUv = rayDir.xz / (rayDir.y + 0.28) * 1.45;
         float c = cloudFbm(cloudUv + vec2(1.7, -0.9));

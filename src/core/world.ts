@@ -78,6 +78,7 @@ export class World {
     script: string;
     seed?: number;
     order?: number;
+    append?: boolean;
     recordLog?: boolean;
   }): ExecResult {
     const start = performance.now();
@@ -86,6 +87,10 @@ export class World {
       throw new Error('Layer name must be 1..48 alphanumeric, dash, or underscore characters.');
     }
     const existing = this.layers.find(l => l.name === layerName);
+    const effectiveScript =
+      opts.append && existing
+        ? `(function() {\n${existing.script}\n})();\n// --- appended patch ---\n${opts.script}`
+        : opts.script;
     const order = opts.order ?? existing?.order ?? this.nextOrder();
     const seed = opts.seed ?? existing?.seed ?? (hashString(layerName) % 1000000);
 
@@ -104,7 +109,7 @@ export class World {
     const layerLights: PointLightDef[] = [];
 
     const run = runLayerScript({
-      script: opts.script,
+      script: effectiveScript,
       worldSeed: this.config.seed,
       layerSeed: seed,
       w: this.w,
@@ -132,7 +137,7 @@ export class World {
     this.materials = candidateMaterials;
     if (existing) {
       existing.seed = seed;
-      existing.script = opts.script;
+      existing.script = effectiveScript;
       existing.order = order;
       existing.store = candidateStore;
       existing.microAssets = layerMicroAssets;
@@ -144,7 +149,7 @@ export class World {
       this.layers.push({
         name: layerName,
         seed,
-        script: opts.script,
+        script: effectiveScript,
         visible: true,
         order,
         store: candidateStore,
@@ -161,7 +166,7 @@ export class World {
     this.rev++;
 
     if (opts.recordLog !== false) {
-      this.log.push({ op: 'exec', layer: layerName, script: opts.script, seed, order });
+      this.log.push({ op: 'exec', layer: layerName, script: effectiveScript, seed, order });
     }
 
     // Automated v0.3.0 lint warnings (L4 light cap, L5 opaque glass, L8 stale dependents, L9 0 micro-props)
@@ -192,8 +197,29 @@ export class World {
     const totalVoxels = this.composite.countSolid();
     if (this.rev >= 3 && totalVoxels > 20000 && totalMicro === 0) {
       warnings.push(
-        `HINT: 0 micro-instances placed yet. Use ctx.micro.presets or ctx.micro.define for 0.25x–0.5x fine details (foliage, lamps, railings, props).`
+        `HINT: 0 micro-instances placed yet. Use ctx.micro.presets or ctx.micro.define for 0.125x–0.5x fine details (foliage, lamps, cables, railings, props).`
       );
+    }
+    // v0.4.0 Scale/overlap lint: detect densely colliding micro-instances in this layer
+    if (layerMicroInstances.length >= 6) {
+      let overlaps = 0;
+      const n = Math.min(layerMicroInstances.length, 300);
+      for (let i = 0; i < n; i++) {
+        const a = layerMicroInstances[i];
+        for (let j = i + 1; j < n; j++) {
+          const b = layerMicroInstances[j];
+          const dx = a.pos[0] - b.pos[0], dy = a.pos[1] - b.pos[1], dz = a.pos[2] - b.pos[2];
+          if (dx * dx + dy * dy + dz * dz < 0.64) {
+            overlaps++;
+            break;
+          }
+        }
+      }
+      if (overlaps > Math.max(2, n * 0.2)) {
+        warnings.push(
+          `MICRO_OVERLAP: ${overlaps}/${n} micro-instances sit within 0.8 voxels of another instance — increase ctx.scatter spacing for cleaner silhouette separation.`
+        );
+      }
     }
 
     const updatedLayer = this.layers.find(l => l.name === layerName)!;

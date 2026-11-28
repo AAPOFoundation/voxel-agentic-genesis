@@ -75,12 +75,24 @@ export function runLayerScript(opts: RunScriptOptions): RunScriptOutput {
 
   const relocate = (e: unknown): never => {
     const err = e instanceof Error ? e : new Error(String(e));
-    const m = /layer-script\.js:(\d+)/.exec(String(err.stack ?? ''));
+    const m = /layer-script\.js:(\d+)(?::(\d+))?/.exec(String(err.stack ?? ''));
     if (!m) throw err;
     const ln = Number(m[1]) - headerLines;
+    const col = m[2] ? Math.max(1, Number(m[2])) : 1;
     if (ln < 1) throw err;
-    const src = (opts.script.split(/\r?\n/)[ln - 1] ?? '').trim().slice(0, 140);
-    throw new Error(`${err.message} [script line ${ln}: ${src}]`);
+    const rawLine = opts.script.split(/\r?\n/)[ln - 1] ?? '';
+    let snippet: string;
+    if (rawLine.length > 160) {
+      // Column-aware slice for minified 1-line scripts (e.g. gpt-6.2-astra)
+      const start = Math.max(0, col - 70);
+      const end = Math.min(rawLine.length, col + 70);
+      const caret = Math.max(0, col - 1 - start);
+      const chunk = rawLine.slice(start, end);
+      snippet = `${start > 0 ? '…' : ''}${chunk.slice(0, caret)}«HERE»${chunk.slice(caret)}${end < rawLine.length ? '…' : ''}`;
+    } else {
+      snippet = rawLine.trim().slice(0, 140);
+    }
+    throw new Error(`${err.message} [script line ${ln}:${col}: ${snippet}]`);
   };
 
   let compiled: vm.Script;

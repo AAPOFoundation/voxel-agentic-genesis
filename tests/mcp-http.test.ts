@@ -131,7 +131,7 @@ describe('Streamable HTTP MCP (/mcp) for ChatGPT Desktop & Remote Clients', () =
         name: string;
         annotations?: { readOnlyHint: boolean };
       }>;
-      expect(tools.length).toBe(7);
+      expect(tools.length).toBe(8);
       const lookTool = tools.find(t => t.name === 'world_look');
       expect(lookTool?.annotations?.readOnlyHint).toBe(true);
 

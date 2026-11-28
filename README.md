@@ -17,32 +17,43 @@ Rather than restricting agents to rigid 20-color box stamping and ASCII feedback
   - **`.vox` (MagicaVoxel):** RIFF VOX v150 tight-cropped volume + RGBA palette.
   - **`.html` (Interactive Showcase):** single self-contained WebGL2 HTML file with shadows, bloom, SSAO, translucent water, and orbit controls embedded—zero external dependencies.
 
-### Gallery — Autonomous `v0.3.0` Showcase (Claude Fable 5.2 via MCP)
+### Gallery — Cross-Lab Autonomous Showcase (Claude Fable 5.2, GPT-6.2 Astra & GPT-6.2 Sol via MCP)
 
-| Spirit Bathhouse (`8.4/10`) | Medieval Harbor (`8.9/10`) | Mars Biodome (`8.5/10`) |
+| Spirit Bathhouse (`gpt-6.2-sol`, `$0.23`, `8.80/10`) | Medieval Harbor (`Fable 5.2`, `8.50/10`) | Mars Biodome (`gpt-6.2-astra`, `$0.50`, `8.60/10`) |
 | :---: | :---: | :---: |
-| ![Spirit Bathhouse](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/fable-ghibli-bathhouse.png) | ![Medieval Harbor](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/fable-medieval-harbor.png) | ![Mars Biodome](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/fable-mars-biodome.png) |
+| ![Spirit Bathhouse](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/sol-ghibli-bathhouse.png) | ![Medieval Harbor](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/fable-medieval-harbor.png) | ![Mars Biodome](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/astra-mars-biodome.png) |
 
-| Swiss Alpine Village (`8.9/10`) | Venetian Canal Bend (`8.5/10`) | The Shire — Bag End (`8.6/10`) |
+| Swiss Alpine Village (`Fable 5.2`, `8.45/10`) | Venetian Canal Bend (`Fable 5.2`, `7.85/10`) | The Shire — Bag End (`gpt-6.2-astra`, `$0.56`, `8.95/10`) |
 | :---: | :---: | :---: |
-| ![Swiss Alpine Village](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/fable-alpine-village.png) | ![Venetian Canal Bend](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/fable-venice-canal.png) | ![The Shire](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/fable-the-shire.png) |
+| ![Swiss Alpine Village](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/fable-alpine-village.png) | ![Venetian Canal Bend](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/fable-venice-canal.png) | ![The Shire](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/astra-the-shire.png) |
 
-### VoxelBench — 6-World Blind VLM Judge Scoreboard (Randomized A–G Evaluation)
+### VoxelBench — Dual-Lab Blind VLM Judge Scoreboard (`r = 0.985`)
 
-Every contender below built the exact same 6 prompts + Turn-10 localized co-edit and was scored blindly in randomized order across 5 rubrics (*Architecture, Scale Consistency, Lighting, Prompt Fidelity, Craft Overall*):
+Every contender below built the exact same 6 flagship worlds + Turn-10 localized co-edit and was scored blindly in randomized order by **both `gpt-6.2-astra` and `claude-opus-5-5`** independently (inter-judge Pearson correlation **`r = 0.985`** across 54 blind pairs):
 
-| Contender | 6-World Mean | Avg Cost / World | Avg Micro-Props | `ghibli` | `harbor` | `mars` | `alpine` | `venice` | `shire` |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Claude Fable 5.2 + MCP (`v0.3.0`)** | **8.63 / 10** | $3.60 | **296** | 8.4 | **8.9** | **8.5** | **8.9** | **8.5** | **8.6** |
-| **Claude Opus 5.5 + MCP (`v0.3.0`)** | **7.65 / 10** | **$0.95** | 138 | **8.5** | 7.9 | 7.4 | 6.8 | 7.5 | 7.8 |
-| Claude Opus 4.6 + MCP (`v0.1.0`) | 4.97 / 10 | $3.17 | 76 | 5.6 | 5.9 | 5.0 | 3.8 | 5.5 | 4.0 |
-| Fair Bare Three.js *(Opus 4.6 + 16k tok + 2 debug turns)* | 4.62 / 10 | $1.08 | 0 | 6.0 | 4.3 | 6.4 | 1.0* | 7.0 | 3.0 |
-| Claude Sonnet 4.6 + MCP (`v0.1.0`) | 4.37 / 10 | $2.67 | 30 | 4.8 | 4.8 | 4.6 | 5.3 | 3.5 | 3.2 |
-| Claude Haiku 4.5 + MCP (`v0.1.0`) | 2.08 / 10 | $0.52 | 26 | 1.8 | 2.2 | 2.8 | 1.5 | 2.0 | 2.2 |
+| Rank | Contender | Consensus | OpenAI Judge | Claude Judge | Arch | Scale | Light | Fidelity | Avg Cost | Avg Micro |
+| :-: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 1 | `gpt-6.2-astra` Fair Bare Three.js *(16k + 2 debug turns, webpage only)* | **8.99** | 9.32 | 8.67 | **8.93** | **8.63** | 8.00 | **8.94** | $1.14 | 0 |
+| **2** | **Claude Fable 5.2 + MCP (`v0.3.0`)** | **8.33** | 8.55 | 8.12 | 8.33 | 7.86 | **8.28** | 8.49 | $3.60 | **296** |
+| **3** | **`gpt-6.2-astra` + MCP (`v0.3.0`)** | **8.31** | 8.68 | 7.93 | 8.44 | 8.29 | 7.43 | 8.34 | **$0.56** | 222 |
+| **4** | **`gpt-6.2-sol` + MCP (`v0.3.0`)** | **8.13** | 8.60 | 7.67 | 8.25 | 8.00 | 7.51 | 8.22 | **$0.23** | 200 |
+| 5 | Claude Opus 5.5 + MCP (`v0.3.0`) | 7.31 | 7.55 | 7.07 | 7.46 | 7.32 | 7.36 | 7.35 | $0.95 | 138 |
+| 6 | Claude Opus 4.6 + MCP (`v0.1.0`) | 4.17 | 4.23 | 4.12 | 4.21 | 4.52 | 4.89 | 4.09 | $3.17 | 76 |
+| 7 | Opus 4.6 Fair Bare Three.js *(16k + 2 debug turns)* | 3.80 | 3.93 | 3.67 | 4.05 | 4.02 | 3.94 | 3.86 | $1.08 | 0 |
+| 8 | Claude Sonnet 4.6 + MCP (`v0.1.0`) | 3.57 | 3.47 | 3.67 | 3.77 | 3.55 | 4.63 | 3.72 | $2.67 | 30 |
+| 9 | Claude Haiku 4.5 + MCP (`v0.1.0`) | 1.83 | 1.77 | 1.88 | 1.85 | 2.07 | 2.93 | 1.77 | $0.52 | 26 |
 
-*\*Fair Bare Three.js crashed to a black render on `alpine-village` after the Turn-10 co-edit; MCP maintained 100% clean co-edit reliability and exports portable `.glb`, `.vox`, and offline `.html` files.*
+*Unlike one-off Bare Three.js webpages, MCP runs cost **2×–5× less** (`$0.23–$0.56/world` on GPT-6.2), preserve deterministic layers + undo + 3D Co-Edit Pins, and export portable `.glb` (Blender/Godot), `.vox`, and offline `.html` assets.*
 
-### What's New in `v0.3.0` (Cross-Model Engine Audit)
+### What's New in `v0.4.0` (Cross-Lab Behavioral & Filigree Upgrades)
+Driven directly by our Cross-Lab telemetry comparing Anthropic (`Fable 5.2`, `Opus 5.5`, `Sonnet 4.6`) vs. OpenAI (`gpt-6.2-astra`, `gpt-6.2-sol`):
+- **Sub-Voxel `0.125×` Filigree & `ctx.micro.catenary`:** GPU-instanced drooping string-light cables, festoon bulbs, and razor-thin architectural filigree — 100% `.glb` exportable.
+- **Sculpted Island Plinths (`ctx.terrain.plinth`) & Distant Horizon Silhouettes:** 1-line `rounded` / `organic` / `octagonal` diorama bases + atmospheric horizon mountain ridges in the WebGL2 sky dome.
+- **Editorial `titleCard` Overlay (`world_scene.titleCard`):** Clean corner title/subtitle display in the viewer & `.html` exports without polluting `.glb` geometry.
+- **OpenAI-Friendly Ergonomics:** Column-aware `line:col ± 70 char` error relocation (`«HERE»`) for minified 1-line scripts, `world_exec_batch` for multi-layer single-turn execution, and `LOW_MOOD_CONTRAST` lighting coaching in `world_look`.
+- **Claude-Friendly Guardrails:** Terrain-safe default `ctx.scatter` (prevents rooftop tree scatter), `MICRO_OVERLAP` scale/density linting, and `append: true` surgical patching in `world_exec`.
+
+### Highlights from `v0.3.0` (Cross-Model Engine Audit)
 Audited end-to-end by **Claude Fable 5.2** (full-repo + visual failure analysis) and **Claude Opus 5.5** (live first-time builder red-team):
 - **Order-Independent Translucent Depth-Peel & Glass/Water Separation:** Fixes backface Fresnel opacity blowout on domes, separates `surface: 'glass'` vs `'water'`, removes masonry jitter/bevel from glass, and writes nearest depth so glass-over-sky never disappears.
 - **4-Level Progressive Mip Bloom, Camera-Relevant Top-48 Lights & `twilight` Preset:** Replaces half-res blocky bloom with a `1/2 → 1/16` mip chain, switches to smooth windowed point-light attenuation, dynamically selects the 48 strongest lights near the camera, and fixes world-scaled shadow bias & contact SSAO.

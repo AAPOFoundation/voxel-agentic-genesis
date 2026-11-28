@@ -197,6 +197,8 @@ export function createBuilderContext(opts: SandboxContextOptions) {
     on?: string[];
     avoid?: string[];
     layers?: string[];
+    excludeLayers?: string[];
+    terrainOnly?: boolean;
     maxSlope?: number;
     clearance?: number;
     margin?: number;
@@ -212,6 +214,10 @@ export function createBuilderContext(opts: SandboxContextOptions) {
     const onSet = sOpts.on ? new Set(sOpts.on) : null;
     const avoidSet = sOpts.avoid ? new Set(sOpts.avoid) : null;
     const layerSet = sOpts.layers ? new Set(sOpts.layers) : null;
+    const excludeSet = sOpts.excludeLayers ? new Set(sOpts.excludeLayers) : null;
+    // Safe-by-default: when neither `on` nor `layers` is given, keep scatter off roofs/structures!
+    const autoTerrainOnly =
+      sOpts.terrainOnly !== false && !onSet && !layerSet && !excludeSet;
 
     const accepted: Array<[number, number]> = [];
     const rejected = { material: 0, slope: 0, clearance: 0, edge: 0 };
@@ -275,6 +281,14 @@ export function createBuilderContext(opts: SandboxContextOptions) {
         continue;
       }
       if (layerSet && (!surf.layer || !layerSet.has(surf.layer))) {
+        rejected.material++;
+        continue;
+      }
+      if (excludeSet && surf.layer && excludeSet.has(surf.layer)) {
+        rejected.material++;
+        continue;
+      }
+      if (autoTerrainOnly && surf.layer && !/terrain|ground|island|hill|plinth|land|base|snow|meadow/i.test(surf.layer)) {
         rejected.material++;
         continue;
       }
