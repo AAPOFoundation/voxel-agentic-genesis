@@ -42,7 +42,7 @@ function loadHeadlessParts(viewerDir: string): { html: string; jsCode: string } 
 export class HeadlessCapturer {
   private browser: Browser | null = null;
   private page: Page | null = null;
-  private loadedRev = -1;
+  private loadedToken = '';
   private launching: Promise<Page> | null = null;
 
   private async launchBrowser(): Promise<Browser> {
@@ -125,7 +125,7 @@ export class HeadlessCapturer {
       }
 
       this.page = page;
-      this.loadedRev = -1;
+      this.loadedToken = '';
       this.launching = null;
       return page;
     })();
@@ -135,11 +135,12 @@ export class HeadlessCapturer {
 
   async capture(_viewerUrl: string, state: WorldWireState, spec?: CameraSpec): Promise<Buffer> {
     const page = await this.ensurePage();
-    if (this.loadedRev !== state.rev) {
+    const token = `${state.config.name}:${state.config.seed}:${state.rev}:${state.totalVoxels}:${state.lights.length}:${state.microInstances.length}`;
+    if (this.loadedToken !== token) {
       await page.evaluate(s => {
         (window as unknown as { __VAG_LOAD__: (st: WorldWireState) => void }).__VAG_LOAD__(s);
       }, state);
-      this.loadedRev = state.rev;
+      this.loadedToken = token;
     }
     const dataUrl = await page.evaluate(sp => {
       return (window as unknown as { __VAG_CAPTURE__: (c?: CameraSpec) => string }).__VAG_CAPTURE__(sp);
@@ -149,7 +150,7 @@ export class HeadlessCapturer {
   }
 
   async close(): Promise<void> {
-    this.loadedRev = -1;
+    this.loadedToken = '';
     if (this.page && !this.page.isClosed()) {
       await this.page.close().catch(() => {});
     }

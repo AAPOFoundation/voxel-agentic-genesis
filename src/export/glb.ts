@@ -36,6 +36,7 @@ interface MeshPrimitiveBuffers {
   positions: Float32Array;
   normals: Float32Array;
   colors: Float32Array;
+  colorComponents: 3 | 4;
   min: [number, number, number];
   max: [number, number, number];
   vertexCount: number;
@@ -48,16 +49,14 @@ function splitAndBakeVertices(
   pivotOffset: [number, number, number] = [0, 0, 0]
 ): {
   matte: MeshPrimitiveBuffers | null;
-  emissive: MeshPrimitiveBuffers | null;
+  emissiveByMat: Map<number, MeshPrimitiveBuffers>;
   translucent: MeshPrimitiveBuffers | null;
 } {
   const mattePos: number[] = [];
   const matteNorm: number[] = [];
   const matteCol: number[] = [];
 
-  const emitPos: number[] = [];
-  const emitNorm: number[] = [];
-  const emitCol: number[] = [];
+  const emitBuckets = new Map<number, { pos: number[]; norm: number[]; col: number[] }>();
 
   const transPos: number[] = [];
   const transNorm: number[] = [];
@@ -88,21 +87,26 @@ function splitAndBakeVertices(
       const aoCurve = 0.24 + 0.76 * Math.pow(Math.max(0, Math.min(1, ao)), 1.45);
       const aoMul = 1.0 - aoStrength * (1.0 - aoCurve);
 
-      const isEmissive = (mat?.emissive ?? 0) > 0.05;
-      const isTranslucent = !isEmissive && (mat?.opacity ?? 1) < 0.99;
-      const scaleCol = isEmissive ? 1.0 : aoMul * (1.0 + jitter);
+      const isTranslucent = (mat?.opacity ?? 1) < 0.99;
+      const isEmissive = !isTranslucent && (mat?.emissive ?? 0) > 0.05;
+      const scaleCol = isEmissive || isTranslucent ? 1.0 : aoMul * (1.0 + jitter);
       const cr = Math.max(0, Math.min(1, rLin * scaleCol));
       const cg = Math.max(0, Math.min(1, gLin * scaleCol));
       const cb = Math.max(0, Math.min(1, bLin * scaleCol));
 
       if (isEmissive) {
-        emitPos.push(x - px, y - py, z - pz);
-        emitNorm.push(n[0], n[1], n[2]);
-        emitCol.push(cr, cg, cb);
+        let bkt = emitBuckets.get(matId);
+        if (!bkt) {
+          bkt = { pos: [], norm: [], col: [] };
+          emitBuckets.set(matId, bkt);
+        }
+        bkt.pos.push(x - px, y - py, z - pz);
+        bkt.norm.push(n[0], n[1], n[2]);
+        bkt.col.push(cr, cg, cb);
       } else if (isTranslucent) {
         transPos.push(x - px, y - py, z - pz);
         transNorm.push(n[0], n[1], n[2]);
-        transCol.push(cr, cg, cb);
+        transCol.push(cr, cg, cb, Math.max(0.04, Math.min(1, mat?.opacity ?? 0.6)));
       } else {
         mattePos.push(x - px, y - py, z - pz);
         matteNorm.push(n[0], n[1], n[2]);
@@ -111,7 +115,7 @@ function splitAndBakeVertices(
     }
   }
 
-  const finalize = (pos: number[], norm: number[], col: number[]): MeshPrimitiveBuffers | null => {
+  const finalize = (pos: number[], norm: number[], col: number[], colorComponents: 3 | 4): MeshPrimitiveBuffers | null => {
     if (pos.length === 0) return null;
     const min: [number, number, number] = [Infinity, Infinity, Infinity];
     const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
@@ -127,16 +131,23 @@ function splitAndBakeVertices(
       positions: new Float32Array(pos),
       normals: new Float32Array(norm),
       colors: new Float32Array(col),
+      colorComponents,
       min,
       max,
       vertexCount: pos.length / 3
     };
   };
 
+  const emissiveByMat = new Map<number, MeshPrimitiveBuffers>();
+  for (const [mId, bkt] of emitBuckets) {
+    const fin = finalize(bkt.pos, bkt.norm, bkt.col, 3);
+    if (fin) emissiveByMat.set(mId, fin);
+  }
+
   return {
-    matte: finalize(mattePos, matteNorm, matteCol),
-    emissive: finalize(emitPos, emitNorm, emitCol),
-    translucent: finalize(transPos, transNorm, transCol)
+    matte: finalize(mattePos, matteNorm, matteCol, 3),
+    emissiveByMat,
+    translucent: finalize(transPos, transNorm, transCol, 4)
   };
 }
 
@@ -199,7 +210,7 @@ export function exportGlb(world: World): ExportResult {
       bufferView: colBv,
       componentType: 5126,
       count: buf.vertexCount,
-      type: 'VEC3'
+      type: buf.colorComponents === 4 ? 'VEC4' : 'VEC3'
     });
 
     return {
@@ -209,9 +220,56 @@ export function exportGlb(world: World): ExportResult {
     };
   };
 
+  const gltfMaterials: Record<string, unknown>[] = [
+    {
+      name: 'voxel_matte',
+      pbrMetallicRoughness: {
+        baseColorFactor: [1, 1, 1, 1],
+        metallicFactor: 0.0,
+        roughnessFactor: 0.88
+      }
+    },
+    {
+      name: 'voxel_translucent',
+      pbrMetallicRoughness: {
+        baseColorFactor: [1, 1, 1, 1],
+        metallicFactor: 0.0,
+        roughnessFactor: 0.14
+      },
+      alphaMode: 'BLEND',
+      doubleSided: true
+    }
+  ];
+  const emissiveMatIndex = new Map<number, number>();
+  let usesEmissiveExt = false;
+  const getEmissiveMaterialIdx = (matId: number): number => {
+    const existing = emissiveMatIndex.get(matId);
+    if (existing !== undefined) return existing;
+    const m = matMap.get(matId);
+    const idx = gltfMaterials.length;
+    const strength = Math.max(1, m?.emissive ?? 1);
+    usesEmissiveExt = true;
+    gltfMaterials.push({
+      name: `voxel_emissive_${m?.name ?? matId}`,
+      pbrMetallicRoughness: {
+        baseColorFactor: [1, 1, 1, 1],
+        metallicFactor: 0.0,
+        roughnessFactor: 0.25
+      },
+      emissiveFactor: m
+        ? [srgbToLinear(m.rgb[0]), srgbToLinear(m.rgb[1]), srgbToLinear(m.rgb[2])]
+        : [1, 0.92, 0.72],
+      extensions: {
+        KHR_materials_emissive_strength: { emissiveStrength: strength }
+      }
+    });
+    emissiveMatIndex.set(matId, idx);
+    return idx;
+  };
+
   const isTranslucent = (id: number): boolean => {
     const m = matMap.get(id);
-    return m !== undefined && m.emissive <= 0.05 && m.opacity < 0.99;
+    return m !== undefined && m.opacity < 0.99;
   };
 
   let totalVertices = 0;
@@ -224,12 +282,12 @@ export function exportGlb(world: World): ExportResult {
     macroPrims.push(addPrimitive(macroBaked.matte, 0));
     totalVertices += macroBaked.matte.vertexCount;
   }
-  if (macroBaked.emissive) {
-    macroPrims.push(addPrimitive(macroBaked.emissive, 1));
-    totalVertices += macroBaked.emissive.vertexCount;
+  for (const [mId, buf] of macroBaked.emissiveByMat) {
+    macroPrims.push(addPrimitive(buf, getEmissiveMaterialIdx(mId)));
+    totalVertices += buf.vertexCount;
   }
   if (macroBaked.translucent) {
-    macroPrims.push(addPrimitive(macroBaked.translucent, 2));
+    macroPrims.push(addPrimitive(macroBaked.translucent, 1));
     totalVertices += macroBaked.translucent.vertexCount;
   }
   if (macroPrims.length > 0) {
@@ -274,12 +332,12 @@ export function exportGlb(world: World): ExportResult {
         prims.push(addPrimitive(baked.matte, 0));
         totalVertices += baked.matte.vertexCount;
       }
-      if (baked.emissive) {
-        prims.push(addPrimitive(baked.emissive, 1));
-        totalVertices += baked.emissive.vertexCount;
+      for (const [mId, buf] of baked.emissiveByMat) {
+        prims.push(addPrimitive(buf, getEmissiveMaterialIdx(mId)));
+        totalVertices += buf.vertexCount;
       }
       if (baked.translucent) {
-        prims.push(addPrimitive(baked.translucent, 2));
+        prims.push(addPrimitive(baked.translucent, 1));
         totalVertices += baked.translucent.vertexCount;
       }
       if (prims.length === 0) continue;
@@ -313,41 +371,14 @@ export function exportGlb(world: World): ExportResult {
   const gltfJson = {
     asset: {
       version: '2.0',
-      generator: 'voxel-agentic-genesis 0.1.0'
+      generator: 'voxel-agentic-genesis 0.3.0'
     },
+    ...(usesEmissiveExt ? { extensionsUsed: ['KHR_materials_emissive_strength'] } : {}),
     scene: 0,
     scenes: [{ name: world.config.name, nodes: nodes.map((_, i) => i) }],
     nodes,
     meshes,
-    materials: [
-      {
-        name: 'voxel_matte',
-        pbrMetallicRoughness: {
-          baseColorFactor: [1, 1, 1, 1],
-          metallicFactor: 0.0,
-          roughnessFactor: 0.88
-        }
-      },
-      {
-        name: 'voxel_emissive',
-        pbrMetallicRoughness: {
-          baseColorFactor: [1, 1, 1, 1],
-          metallicFactor: 0.0,
-          roughnessFactor: 0.25
-        },
-        emissiveFactor: [1, 0.92, 0.72]
-      },
-      {
-        name: 'voxel_translucent',
-        pbrMetallicRoughness: {
-          baseColorFactor: [1, 1, 1, 0.72],
-          metallicFactor: 0.0,
-          roughnessFactor: 0.14
-        },
-        alphaMode: 'BLEND',
-        doubleSided: true
-      }
-    ],
+    materials: gltfMaterials,
     buffers: [{ byteLength: binBuf.byteLength }],
     bufferViews,
     accessors

@@ -421,5 +421,133 @@ export function createTerrain(
     }
   }
 
-  return { fbmHeightmap, sculptHillside, terrace, splineRoad, lavenderBed, fillWater };
+  /**
+   * P4: Curved Catmull-Rom canal / river / moat carver with lined seabed, vertical walls,
+   * optional stone quay/coping, and strictly contained constant-Y water fill (zero water leaks!).
+   * Returns tangent frames [{x,y,z,tx,tz,nx,nz,dist}] for placing bridges, boats, and mooring poles.
+   */
+  function channel(opts: {
+    points: [number, number][];
+    width: number;
+    depth: number;
+    waterMat: MatInput;
+    waterLevel?: number;
+    bedMat: MatInput;
+    wallMat?: MatInput;
+    copingMat?: MatInput;
+    quayWidth?: number;
+    quayMat?: MatInput;
+  }): Array<{ x: number; y: number; z: number; tx: number; tz: number; nx: number; nz: number; dist: number }> {
+    if (opts.points.length < 2) return [];
+    const waterId = w.resolveMat(opts.waterMat);
+    const bedId = w.resolveMat(opts.bedMat);
+    const wallId = opts.wallMat !== undefined ? w.resolveMat(opts.wallMat) : bedId;
+    const copingId = opts.copingMat !== undefined ? w.resolveMat(opts.copingMat) : wallId;
+    const quayId = opts.quayMat !== undefined ? w.resolveMat(opts.quayMat) : copingId;
+    const halfW = Math.max(1.5, opts.width * 0.5);
+    const depth = Math.max(2, Math.floor(opts.depth));
+    const quayW = Math.max(0, opts.quayWidth ?? 0);
+
+    // Sample smooth Catmull-Rom spline along control points
+    const pts = opts.points;
+    const sampled: Array<{ x: number; z: number; tx: number; tz: number; nx: number; nz: number; dist: number }> = [];
+    let accDist = 0;
+    const catmull = (p0: number, p1: number, p2: number, p3: number, t: number) => {
+      const t2 = t * t;
+      const t3 = t2 * t;
+      return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+    };
+    for (let seg = 0; seg < pts.length - 1; seg++) {
+      const p0 = pts[Math.max(0, seg - 1)];
+      const p1 = pts[seg];
+      const p2 = pts[seg + 1];
+      const p3 = pts[Math.min(pts.length - 1, seg + 2)];
+      const segLen = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 2));
+      for (let i = 0; i <= segLen; i++) {
+        if (seg > 0 && i === 0) continue;
+        const t = i / segLen;
+        const x = catmull(p0[0], p1[0], p2[0], p3[0], t);
+        const z = catmull(p0[1], p1[1], p2[1], p3[1], t);
+        if (sampled.length > 0) {
+          const prev = sampled[sampled.length - 1];
+          accDist += Math.hypot(x - prev.x, z - prev.z);
+        }
+        sampled.push({ x, z, tx: 0, tz: 1, nx: 1, nz: 0, dist: accDist });
+      }
+    }
+    for (let i = 0; i < sampled.length; i++) {
+      const a = sampled[Math.max(0, i - 1)];
+      const b = sampled[Math.min(sampled.length - 1, i + 1)];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const l = Math.hypot(dx, dz) || 1;
+      sampled[i].tx = dx / l;
+      sampled[i].tz = dz / l;
+      sampled[i].nx = -dz / l;
+      sampled[i].nz = dx / l;
+    }
+
+    // Collect channel interior, wall & quay column sets
+    const waterCols = new Map<string, [number, number]>();
+    const wallCols = new Map<string, [number, number]>();
+    const quayCols = new Map<string, [number, number]>();
+    let minBankY = Infinity;
+    const totalR = halfW + 1 + quayW;
+
+    for (const s of sampled) {
+      const ix0 = Math.floor(s.x - totalR - 1);
+      const ix1 = Math.ceil(s.x + totalR + 1);
+      const iz0 = Math.floor(s.z - totalR - 1);
+      const iz1 = Math.ceil(s.z + totalR + 1);
+      for (let z = iz0; z <= iz1; z++) {
+        for (let x = ix0; x <= ix1; x++) {
+          const dist = Math.hypot(x - s.x, z - s.z);
+          const k = `${x},${z}`;
+          if (dist <= halfW) {
+            waterCols.set(k, [x, z]);
+          } else if (dist <= halfW + 1.2) {
+            wallCols.set(k, [x, z]);
+          } else if (quayW > 0 && dist <= halfW + 1.2 + quayW) {
+            quayCols.set(k, [x, z]);
+          }
+        }
+      }
+    }
+    for (const k of waterCols.keys()) {
+      wallCols.delete(k);
+      quayCols.delete(k);
+    }
+    for (const k of wallCols.keys()) quayCols.delete(k);
+
+    for (const [x, z] of wallCols.values()) {
+      const g = groundQuery(x, z);
+      if (g >= 1) minBankY = Math.min(minBankY, g);
+    }
+    const bankY = Number.isFinite(minBankY) ? minBankY : Math.max(depth + 2, 6);
+    const waterY = Math.floor(opts.waterLevel ?? Math.max(2, bankY - 1));
+    const bedY = Math.max(1, waterY - depth + 1);
+
+    // 1. Line walls & coping cleanly
+    for (const [x, z] of wallCols.values()) {
+      const g = Math.max(bankY, groundQuery(x, z));
+      for (let y = bedY - 1; y <= g; y++) w.setRaw(x, y, z, y === g ? copingId : wallId);
+    }
+    // 2. Optional stone quay walkway along banks
+    for (const [x, z] of quayCols.values()) {
+      const g = Math.max(bankY, groundQuery(x, z));
+      for (let y = bedY; y <= g; y++) w.setRaw(x, y, z, y === g ? quayId : wallId);
+    }
+    // 3. Carve channel interior, lay seabed, and fill water strictly inside the wall ring!
+    for (const [x, z] of waterCols.values()) {
+      const g = Math.max(bankY + 4, groundQuery(x, z));
+      w.setRaw(x, bedY - 1, z, bedId);
+      w.setRaw(x, bedY, z, bedId);
+      for (let y = bedY + 1; y <= waterY; y++) w.setRaw(x, y, z, waterId);
+      for (let y = waterY + 1; y <= g + 6; y++) w.setRaw(x, y, z, CARVE);
+    }
+
+    return sampled.map(s => ({ ...s, y: waterY }));
+  }
+
+  return { fbmHeightmap, sculptHillside, terrace, splineRoad, lavenderBed, fillWater, channel };
 }

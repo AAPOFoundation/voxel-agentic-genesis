@@ -22,6 +22,8 @@ export function createMicroApi(opts: {
   layerAssets: Map<string, MicroAssetDef>;
   layerInstances: MicroInstance[];
   rng: () => number;
+  groundQuery?: (x: number, z: number) => number;
+  onWarning?: (msg: string) => void;
 }) {
   const resolveMat = (mat: MatInput): number => (typeof mat === 'number' ? mat : opts.materials.idOf(mat));
 
@@ -30,12 +32,20 @@ export function createMicroApi(opts: {
     if (!clean) throw new Error('Micro asset name must be non-empty.');
     const [w, d, h] = size.map(n => Math.max(1, Math.min(96, Math.floor(n)))) as [number, number, number];
     const store = new ChunkStore(w, d, h);
+    let clipped = 0;
     const writer: VoxelWriter = {
       resolveMat,
       setRaw: (x, y, z, id) => {
-        store.set(x, y, z, id);
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const iz = Math.floor(z);
+        if (!store.inBounds(ix, iy, iz)) {
+          clipped++;
+          return;
+        }
+        store.set(ix, iy, iz, id);
       },
-      getLocal: (x, y, z) => store.get(x, y, z)
+      getLocal: (x, y, z) => store.get(Math.floor(x), Math.floor(y), Math.floor(z))
     };
     const prim = createPrimitives(writer);
     const builder: MicroBuilder = {
@@ -52,6 +62,9 @@ export function createMicroApi(opts: {
     };
     fn(builder);
     store.pruneEmpty();
+    if (clipped > 0) {
+      opts.onWarning?.(`micro asset "${clean}": clipped ${clipped} write(s) outside [${w}, ${d}, ${h}].`);
+    }
     const def: MicroAssetDef = { name: clean, size: [w, d, h], chunks: store.serializeChunks() };
     opts.layerAssets.set(clean, def);
     opts.knownAssets.set(clean, def);
@@ -61,7 +74,7 @@ export function createMicroApi(opts: {
   function place(
     name: string,
     x: number,
-    y: number,
+    y: number | 'ground',
     z: number,
     placeOpts?: {
       scale?: number;
@@ -75,6 +88,17 @@ export function createMicroApi(opts: {
     if (!opts.knownAssets.has(name) && !opts.layerAssets.has(name)) {
       throw new Error(`Unknown micro asset "${name}". Define it first with ctx.micro.define(...) or ctx.micro.presets.`);
     }
+    let resolvedY: number;
+    if (y === 'ground') {
+      const g = opts.groundQuery ? opts.groundQuery(Math.floor(x), Math.floor(z)) : -1;
+      if (g < 0) {
+        opts.onWarning?.(`micro.place("${name}", ${x}, "ground", ${z}): no solid ground below; skipped.`);
+        return;
+      }
+      resolvedY = g + 1;
+    } else {
+      resolvedY = y;
+    }
     let idMap: Record<number, number> | undefined;
     if (placeOpts?.paletteMap) {
       idMap = {};
@@ -84,7 +108,7 @@ export function createMicroApi(opts: {
     }
     opts.layerInstances.push({
       asset: name,
-      pos: [x, y, z],
+      pos: [x, resolvedY, z],
       scale: Math.max(0.08, Math.min(4.0, placeOpts?.scale ?? 0.25)),
       yawDeg: placeOpts?.yawDeg ?? 0,
       pitchDeg: placeOpts?.pitchDeg,

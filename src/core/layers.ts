@@ -2,6 +2,7 @@ import {
   AIR,
   CARVE,
   CHUNK_VOLUME,
+  type Bounds3,
   type LayerInfo,
   type MicroAssetDef,
   type MicroInstance,
@@ -19,6 +20,7 @@ export interface Layer {
   microAssets: Map<string, MicroAssetDef>;
   microInstances: MicroInstance[];
   lights: PointLightDef[];
+  readsBelow?: boolean;
 }
 
 export function sortedLayers(layers: Layer[]): Layer[] {
@@ -148,7 +150,36 @@ export function collectLayerExtras(layers: Layer[]): {
   return { microAssets: [...assetMap.values()], microInstances, lights };
 }
 
-export function layerInfoOf(layer: Layer): LayerInfo {
+export function layerBoundsWithExtras(layer: Layer, knownAssets?: Map<string, MicroAssetDef>): Bounds3 | null {
+  let b = layer.store.bounds();
+  const expand = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+    if (!b) {
+      b = { minX: Math.floor(x0), minY: Math.floor(y0), minZ: Math.floor(z0), maxX: Math.ceil(x1), maxY: Math.ceil(y1), maxZ: Math.ceil(z1) };
+    } else {
+      b = {
+        minX: Math.min(b.minX, Math.floor(x0)),
+        minY: Math.min(b.minY, Math.floor(y0)),
+        minZ: Math.min(b.minZ, Math.floor(z0)),
+        maxX: Math.max(b.maxX, Math.ceil(x1)),
+        maxY: Math.max(b.maxY, Math.ceil(y1)),
+        maxZ: Math.max(b.maxZ, Math.ceil(z1))
+      };
+    }
+  };
+  for (const inst of layer.microInstances) {
+    const def = layer.microAssets.get(inst.asset) ?? knownAssets?.get(inst.asset);
+    const halfX = def ? def.size[0] * inst.scale * 0.5 : 1;
+    const halfZ = def ? def.size[1] * inst.scale * 0.5 : 1;
+    const hY = def ? def.size[2] * inst.scale : 2;
+    expand(inst.pos[0] - halfX, inst.pos[1], inst.pos[2] - halfZ, inst.pos[0] + halfX, inst.pos[1] + hY, inst.pos[2] + halfZ);
+  }
+  for (const l of layer.lights) {
+    expand(l.pos[0] - 1, l.pos[1] - 1, l.pos[2] - 1, l.pos[0] + 1, l.pos[1] + 1, l.pos[2] + 1);
+  }
+  return b;
+}
+
+export function layerInfoOf(layer: Layer, knownAssets?: Map<string, MicroAssetDef>): LayerInfo {
   return {
     name: layer.name,
     seed: layer.seed,
@@ -157,6 +188,6 @@ export function layerInfoOf(layer: Layer): LayerInfo {
     voxels: layer.store.countSolid(),
     microInstances: layer.microInstances.length,
     lights: layer.lights.length,
-    bounds: layer.store.bounds()
+    bounds: layerBoundsWithExtras(layer, knownAssets)
   };
 }

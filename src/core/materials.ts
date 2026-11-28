@@ -46,15 +46,24 @@ export class MaterialRegistry {
     if (id > MAX_MATERIAL_ID) {
       throw new Error(`Material palette exceeded ${MAX_MATERIAL_ID} entries`);
     }
+    const opacity = clamp01(def.opacity ?? 1);
+    const surface =
+      def.surface ??
+      (opacity < 0.99
+        ? /water|river|sea|canal|pond|lake|brook|stream|cove|ocean|pool|lagoon/i.test(cleanName)
+          ? 'water'
+          : 'glass'
+        : undefined);
     const record: MaterialRecord = {
       id,
       name: cleanName,
       rgb,
       roughness: clamp01(def.roughness ?? 0.85),
       emissive: Math.max(0, Math.min(4, def.emissive ?? 0)),
-      opacity: clamp01(def.opacity ?? 1),
-      jitter: Math.max(0, Math.min(0.2, def.jitter ?? 0.035)),
-      bevel: clamp01(def.bevel ?? 0.25)
+      opacity,
+      jitter: Math.max(0, Math.min(0.2, def.jitter ?? (opacity < 0.99 ? 0 : 0.035))),
+      bevel: clamp01(def.bevel ?? (opacity < 0.99 ? 0 : 0.25)),
+      ...(surface ? { surface } : {})
     };
     this.byId[id] = record;
     this.byName.set(cleanName, id);
@@ -134,7 +143,12 @@ export function packMaterialTextures(materials: MaterialRecord[]): {
 
     props[base] = clampByte(m.roughness * 255);
     props[base + 1] = clampByte((m.emissive / 4) * 255);
-    props[base + 2] = clampByte((m.jitter / 0.2) * 255);
+    // For translucent materials (opacity < 0.99), shader skips jitter; pack glass=255 vs water=0 in B channel
+    const isGlass =
+      m.opacity < 0.99 &&
+      (m.surface === 'glass' ||
+        (m.surface !== 'water' && !/water|river|sea|canal|pond|lake|brook|stream|cove|ocean|pool|lagoon/i.test(m.name)));
+    props[base + 2] = m.opacity < 0.99 ? (isGlass ? 255 : 0) : clampByte((m.jitter / 0.2) * 255);
     props[base + 3] = clampByte(m.bevel * 255);
   }
   return { width, height, albedo, props };

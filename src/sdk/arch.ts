@@ -1,9 +1,9 @@
-import { CARVE } from '../core/types.js';
+import { CARVE, type Vec3 } from '../core/types.js';
 import type { MatInput, VoxelWriter } from './primitives.js';
 
 export type CardinalDir = '+x' | '-x' | '+z' | '-z';
 
-export function createArch(w: VoxelWriter) {
+export function createArch(w: VoxelWriter, groundQuery?: (x: number, z: number) => number) {
   function set(x: number, y: number, z: number, mat: MatInput): void {
     w.setRaw(Math.floor(x), Math.floor(y), Math.floor(z), w.resolveMat(mat));
   }
@@ -1482,8 +1482,139 @@ export function createArch(w: VoxelWriter) {
     return maxTopY;
   }
 
+  /**
+   * P3: Arbitrary-direction arched stone/timber bridge between two bank coordinates `from` and `to`.
+   * Features solid spandrels between intrados & deck, smooth stepped/ramped/flat deck (|Δy| <= 1),
+   * parapets, and returns { apex, lampPosts, frames } so lanterns & micro-props attach effortlessly.
+   */
+  function bridge(opts: {
+    from: [number, number];
+    to: [number, number];
+    baseY?: number;
+    width: number;
+    rise: number;
+    arches?: number;
+    archShape?: 'round' | 'segmental' | 'pointed';
+    deck?: 'steps' | 'ramp' | 'flat';
+    mat: MatInput;
+    deckMat?: MatInput;
+    parapetMat?: MatInput;
+    parapetHeight?: number;
+    lampEvery?: number;
+  }): {
+    apex: Vec3;
+    lampPosts: Vec3[];
+    frames: Array<{ x: number; y: number; z: number; tx: number; tz: number; nx: number; nz: number; dist: number }>;
+  } {
+    const id = w.resolveMat(opts.mat);
+    const deckId = opts.deckMat !== undefined ? w.resolveMat(opts.deckMat) : id;
+    const paraId = opts.parapetMat !== undefined ? w.resolveMat(opts.parapetMat) : id;
+    const paraH = Math.max(0, Math.floor(opts.parapetHeight ?? 2));
+    const arches = Math.max(1, Math.floor(opts.arches ?? 1));
+    const width = Math.max(2, Math.floor(opts.width));
+    const rise = Math.max(2, Math.floor(opts.rise));
+    const deckStyle = opts.deck ?? 'steps';
+    const shape = opts.archShape ?? 'segmental';
+
+    const [fx, fz] = opts.from;
+    const [tx0, tz0] = opts.to;
+    const dx = tx0 - fx;
+    const dz = tz0 - fz;
+    const spanLen = Math.max(4, Math.hypot(dx, dz));
+    const ux = dx / spanLen;
+    const uz = dz / spanLen;
+    const nx = -uz;
+    const nz = ux;
+
+    const gFrom = groundQuery ? groundQuery(Math.floor(fx), Math.floor(fz)) : -1;
+    const gTo = groundQuery ? groundQuery(Math.floor(tx0), Math.floor(tz0)) : -1;
+    const startY = Math.floor(opts.baseY ?? (gFrom >= 0 ? gFrom + 1 : 4));
+    const endY = Math.floor(opts.baseY ?? (gTo >= 0 ? gTo + 1 : startY));
+    const baseY = Math.min(startY, endY);
+
+    const steps = Math.max(8, Math.ceil(spanLen * 2));
+    const halfW = (width - 1) * 0.5;
+    const lampEvery = opts.lampEvery && opts.lampEvery > 0 ? opts.lampEvery : Math.max(4, Math.round(spanLen / 3));
+
+    const frames: Array<{ x: number; y: number; z: number; tx: number; tz: number; nx: number; nz: number; dist: number }> = [];
+    const lampPosts: Vec3[] = [];
+    let apex: Vec3 = [Math.round((fx + tx0) * 0.5), baseY + rise + 2, Math.round((fz + tz0) * 0.5)];
+    let maxDeckY = -Infinity;
+    let lastLampDist = -lampEvery;
+
+    for (let i = 0; i <= steps; i++) {
+      const s = i / steps; // 0..1
+      const dist = s * spanLen;
+      const cx = fx + ux * dist;
+      const cz = fz + uz * dist;
+      const linBase = startY + (endY - startY) * s;
+
+      // Deck height profile: smooth crown for steps/ramp, flat for aqueduct/flat
+      const crown = deckStyle === 'flat' ? rise + 1 : Math.round(Math.sin(s * Math.PI) * rise);
+      const deckY = Math.round(linBase) + crown + 1;
+
+      // Multi-arch intrados curve (clear underside opening over water)
+      const localS = (s * arches) % 1;
+      const uArch = localS * 2 - 1; // -1..1 per arch
+      const nearPier = s < 0.06 || s > 0.94 || (arches > 1 && Math.abs(uArch) > 0.88);
+      let archClear = 0;
+      if (!nearPier) {
+        if (shape === 'round') {
+          archClear = Math.sqrt(Math.max(0, 1 - uArch * uArch)) * rise;
+        } else if (shape === 'pointed') {
+          archClear = Math.max(0, 1 - Math.pow(Math.abs(uArch), 1.35)) * rise;
+        } else {
+          archClear = Math.max(0, 1 - uArch * uArch) * rise;
+        }
+      }
+      const intradosY = nearPier ? baseY - 4 : Math.floor(baseY + archClear);
+
+      if (deckY > maxDeckY) {
+        maxDeckY = deckY;
+        apex = [Math.round(cx), deckY, Math.round(cz)];
+      }
+      if (i % 2 === 0) {
+        frames.push({ x: cx, y: deckY, z: cz, tx: ux, tz: uz, nx, nz, dist });
+      }
+
+      const vSteps = Math.max(2, Math.ceil(width * 2));
+      for (let vi = 0; vi <= vSteps; vi++) {
+        const off = -halfW + (vi / vSteps) * (halfW * 2);
+        const px = Math.round(cx + nx * off);
+        const pz = Math.round(cz + nz * off);
+        const isEdge = vi === 0 || vi === vSteps;
+
+        // Solid spandrel & arch ring between intradosY and deckY
+        const fillFrom = Math.min(deckY - 1, intradosY);
+        for (let y = fillFrom; y < deckY; y++) {
+          w.setRaw(px, y, pz, id);
+        }
+        w.setRaw(px, deckY, pz, deckId);
+
+        // Parapet walls on outer edges
+        if (isEdge && paraH > 0) {
+          for (let py = 1; py <= paraH; py++) {
+            w.setRaw(px, deckY + py, pz, paraId);
+          }
+        }
+      }
+
+      if (dist - lastLampDist >= lampEvery && dist >= 1.5 && dist <= spanLen - 1.5) {
+        lastLampDist = dist;
+        for (const side of [-1, 1]) {
+          const lx = Math.round(cx + nx * side * halfW);
+          const lz = Math.round(cz + nz * side * halfW);
+          w.setRaw(lx, deckY + paraH + 1, lz, paraId);
+          lampPosts.push([lx, deckY + paraH + 2, lz]);
+        }
+      }
+    }
+
+    return { apex, lampPosts, frames };
+  }
+
   return {
-    roof, barrelTileRoof, pitchedRoof, recessedWindow, doorway, stairs, pergola, arch, column, chimney, lantern,
+    roof, barrelTileRoof, pitchedRoof, recessedWindow, doorway, stairs, pergola, arch, bridge, column, chimney, lantern,
     streetLamp, marketStall, mediterraneanHouse, townhouse, templeRuin, windmill, bellTower, set, carve
   };
 }

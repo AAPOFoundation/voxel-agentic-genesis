@@ -113,7 +113,7 @@ describe('Milestone 3: glTF 2.0 (.glb), MagicaVoxel (.vox), 3D DDA Picking & Co-
       expect(meshes.length).toBeGreaterThan(3);
       expect(nodes.length).toBeGreaterThan(meshes.length + 10);
       expect(materials.map(m => m.name)).toContain('voxel_matte');
-      expect(materials.map(m => m.name)).toContain('voxel_emissive');
+      expect(materials.some(m => m.name.startsWith('voxel_emissive'))).toBe(true);
 
       // Every primitive has POSITION, NORMAL, COLOR_0 and valid POSITION min/max
       for (const mesh of meshes) {

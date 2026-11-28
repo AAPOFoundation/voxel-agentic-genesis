@@ -18,7 +18,7 @@ import {
   mat4Identity,
   resolveCameraSpec,
   sunDirectionFromAngles,
-  sunShadowMatrix,
+  sunShadowBounds,
   type Mat4,
   type OrbitCamera
 } from './camera.js';
@@ -118,6 +118,15 @@ function linkProgram(gl: WebGL2RenderingContext, vsSrc: string, fsSrc: string): 
   return prog;
 }
 
+interface BloomLevel {
+  w: number;
+  h: number;
+  fboA: WebGLFramebuffer;
+  texA: WebGLTexture;
+  fboB: WebGLFramebuffer;
+  texB: WebGLTexture;
+}
+
 interface RenderTargetBundle {
   w: number;
   h: number;
@@ -125,12 +134,7 @@ interface RenderTargetBundle {
   colorTex: WebGLTexture;
   emissiveTex: WebGLTexture;
   depthTex: WebGLTexture;
-  bloomFboA: WebGLFramebuffer;
-  bloomTexA: WebGLTexture;
-  bloomFboB: WebGLFramebuffer;
-  bloomTexB: WebGLTexture;
-  bloomW: number;
-  bloomH: number;
+  bloom: BloomLevel[];
 }
 
 export class VoxelGLRenderer {
@@ -159,7 +163,7 @@ export class VoxelGLRenderer {
   private translucentChunkBuffers = new Map<number, ChunkGpuBuffer>();
   private microBatches = new Map<string, InstancedMicroBatch>();
   private translucentMicroBatches = new Map<string, InstancedMicroBatch>();
-  private lights: PointLightDef[] = [];
+  private allLights: PointLightDef[] = [];
 
   private targets: RenderTargetBundle | null = null;
   private hdrFormat: number;
@@ -263,13 +267,15 @@ export class VoxelGLRenderer {
     if (!t) return;
     const gl = this.gl;
     gl.deleteFramebuffer(t.sceneFbo);
-    gl.deleteFramebuffer(t.bloomFboA);
-    gl.deleteFramebuffer(t.bloomFboB);
     gl.deleteTexture(t.colorTex);
     gl.deleteTexture(t.emissiveTex);
     gl.deleteTexture(t.depthTex);
-    gl.deleteTexture(t.bloomTexA);
-    gl.deleteTexture(t.bloomTexB);
+    for (const lv of t.bloom) {
+      gl.deleteFramebuffer(lv.fboA);
+      gl.deleteFramebuffer(lv.fboB);
+      gl.deleteTexture(lv.texA);
+      gl.deleteTexture(lv.texB);
+    }
   }
 
   private ensureTargets(w: number, h: number): RenderTargetBundle {
@@ -293,23 +299,25 @@ export class VoxelGLRenderer {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex, 0);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
 
-    const bloomW = Math.max(1, Math.floor(w / 2));
-    const bloomH = Math.max(1, Math.floor(h / 2));
-    const bloomTexA = this.createColorTex(bloomW, bloomH, this.hdrFormat, true);
-    const bloomFboA = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFboA);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomTexA, 0);
+    // 4-level progressive mip bloom chain (1/2, 1/4, 1/8, 1/16) for soft atmospheric lantern halos
+    const bloom: BloomLevel[] = [];
+    for (let lvl = 1; lvl <= 4; lvl++) {
+      const bw = Math.max(1, Math.floor(w / (1 << lvl)));
+      const bh = Math.max(1, Math.floor(h / (1 << lvl)));
+      const texA = this.createColorTex(bw, bh, this.hdrFormat, true);
+      const fboA = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texA, 0);
 
-    const bloomTexB = this.createColorTex(bloomW, bloomH, this.hdrFormat, true);
-    const bloomFboB = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, bloomFboB);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bloomTexB, 0);
+      const texB = this.createColorTex(bw, bh, this.hdrFormat, true);
+      const fboB = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fboB);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texB, 0);
+      bloom.push({ w: bw, h: bh, fboA, texA, fboB, texB });
+    }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.targets = {
-      w, h, sceneFbo, colorTex, emissiveTex, depthTex,
-      bloomFboA, bloomTexA, bloomFboB, bloomTexB, bloomW, bloomH
-    };
+    this.targets = { w, h, sceneFbo, colorTex, emissiveTex, depthTex, bloom };
     return this.targets;
   }
 
@@ -319,7 +327,7 @@ export class VoxelGLRenderer {
     const gl = this.gl;
     this.translucentIds.clear();
     for (const m of materials) {
-      if (m.opacity < 0.99 && m.emissive <= 0.05) this.translucentIds.add(m.id);
+      if (m.opacity < 0.99) this.translucentIds.add(m.id);
     }
     const packed = packMaterialTextures(materials);
     this.matTexSize = [packed.width, packed.height];
@@ -502,7 +510,7 @@ export class VoxelGLRenderer {
     this.worldSize = state.config.size;
     this.bounds = state.bounds;
     this.scene = state.scene;
-    this.lights = (state.lights ?? []).slice(0, MAX_LIGHTS);
+    this.allLights = state.lights ?? [];
     this.layerBounds.clear();
     for (const l of state.layers) this.layerBounds.set(l.name, l.bounds);
 
@@ -538,7 +546,7 @@ export class VoxelGLRenderer {
     if (!this.store) return;
     this.bounds = delta.bounds;
     this.scene = delta.scene;
-    this.lights = (delta.lights ?? []).slice(0, MAX_LIGHTS);
+    this.allLights = delta.lights ?? [];
     this.layerBounds.clear();
     for (const l of delta.layers) this.layerBounds.set(l.name, l.bounds);
     this.uploadMaterials(delta.materials);
@@ -623,6 +631,21 @@ export class VoxelGLRenderer {
     }
   }
 
+  /** Pick the 48 most camera-relevant lights per frame (fixes silent slice truncation on dense worlds). */
+  private pickLights(cam: OrbitCamera): PointLightDef[] {
+    const L = this.allLights;
+    if (L.length <= MAX_LIGHTS) return L;
+    const [tx, ty, tz] = cam.target;
+    const reach2 = Math.max(64, cam.distance * cam.distance * 0.25);
+    return L.map(l => {
+      const d2 = (l.pos[0] - tx) ** 2 + (l.pos[1] - ty) ** 2 + (l.pos[2] - tz) ** 2;
+      return { l, s: (l.intensity * l.radius * l.radius) / (1 + d2 / reach2) };
+    })
+      .sort((a, b) => b.s - a.s)
+      .slice(0, MAX_LIGHTS)
+      .map(e => e.l);
+  }
+
   render(cameraOverride?: OrbitCamera, outFbo: WebGLFramebuffer | null = null, outW?: number, outH?: number): void {
     if (!this.scene) return;
     const gl = this.gl;
@@ -634,7 +657,8 @@ export class VoxelGLRenderer {
     const aspect = width / height;
     const { eye, viewProj, invViewProj } = cameraMatrices(cam, aspect);
     const sunDir = sunDirectionFromAngles(this.scene.sunAzimuth, this.scene.sunElevation);
-    const lightViewProj = sunShadowMatrix(this.bounds, this.worldSize, sunDir);
+    const shadowInfo = sunShadowBounds(this.bounds, this.worldSize, sunDir);
+    const lightViewProj = shadowInfo.matrix;
 
     // --- Pass 1: Hardware-Instanced Shadow Depth ---
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo);
@@ -673,6 +697,7 @@ export class VoxelGLRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.shadowDepthTex);
     gl.uniform1i(u('uShadowMap'), 2);
     gl.uniform1f(u('uShadowTexelSize'), 1 / SHADOW_RES);
+    gl.uniform1f(u('uShadowDepthRange'), shadowInfo.depthRange);
 
     gl.uniform3fv(u('uCameraPos'), eye);
     gl.uniform3fv(u('uSunDir'), sunDir);
@@ -687,13 +712,14 @@ export class VoxelGLRenderer {
     gl.uniform1f(u('uFogDensity'), this.scene.fogDensity);
     gl.uniform1f(u('uFogStart'), cam.distance * 1.15);
 
-    const count = Math.min(MAX_LIGHTS, this.lights.length);
+    const lights = this.pickLights(cam);
+    const count = Math.min(MAX_LIGHTS, lights.length);
     gl.uniform1i(u('uLightCount'), count);
     if (count > 0) {
       const posRad = new Float32Array(count * 4);
       const colInt = new Float32Array(count * 4);
       for (let i = 0; i < count; i++) {
-        const l = this.lights[i];
+        const l = lights[i];
         posRad[i * 4] = l.pos[0];
         posRad[i * 4 + 1] = l.pos[1];
         posRad[i * 4 + 2] = l.pos[2];
@@ -710,49 +736,56 @@ export class VoxelGLRenderer {
     // Pass 2a: Opaque geometry
     gl.disable(gl.BLEND);
     gl.depthMask(true);
+    gl.depthFunc(gl.LESS);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
     this.drawOpaqueGeometry();
 
-    // Pass 2b: Translucent water & glass (alpha-blended over depth-tested riverbeds/interiors)
+    // Pass 2b: Order-independent nearest-layer translucent depth-peel (water & glass!)
+    // Eliminates back-face Fresnel blowout & double-wall stacking, and writes nearest depth so glass-over-sky renders cleanly!
     if (this.translucentChunkBuffers.size > 0 || this.translucentMicroBatches.size > 0) {
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.disable(gl.CULL_FACE);
-      this.drawTranslucentGeometry();
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
       gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      // (i) Depth pre-pass: resolve nearest front translucent layer & record depth for composite sky test
+      gl.colorMask(false, false, false, false);
+      gl.depthMask(true);
+      gl.depthFunc(gl.LESS);
+      this.drawTranslucentGeometry();
+      // (ii) Shade only the resolved nearest translucent surface: single clean alpha blend per pixel
+      gl.colorMask(true, true, true, true);
+      gl.depthMask(false);
+      gl.depthFunc(gl.EQUAL);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.drawTranslucentGeometry();
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      gl.depthFunc(gl.LESS);
     }
 
-    // --- Pass 3: Tight Emissive Bloom ---
+    // --- Pass 3: 4-Level Progressive Mip Emissive Bloom ---
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.bindVertexArray(this.emptyVao);
     gl.useProgram(this.blurProg);
     const bu = (name: string) => gl.getUniformLocation(this.blurProg, name);
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.bloomFboA);
-    gl.viewport(0, 0, tgt.bloomW, tgt.bloomH);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tgt.emissiveTex);
     gl.uniform1i(bu('uTex'), 0);
-    gl.uniform2f(bu('uTexelStep'), 1.0 / tgt.bloomW, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.bloomFboB);
-    gl.bindTexture(gl.TEXTURE_2D, tgt.bloomTexA);
-    gl.uniform2f(bu('uTexelStep'), 0, 1.0 / tgt.bloomH);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    let blurSrc: WebGLTexture = tgt.emissiveTex;
+    for (const lv of tgt.bloom) {
+      gl.viewport(0, 0, lv.w, lv.h);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, lv.fboA);
+      gl.bindTexture(gl.TEXTURE_2D, blurSrc);
+      gl.uniform2f(bu('uTexelStep'), 1.0 / lv.w, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.bloomFboA);
-    gl.bindTexture(gl.TEXTURE_2D, tgt.bloomTexB);
-    gl.uniform2f(bu('uTexelStep'), 1.8 / tgt.bloomW, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.bloomFboB);
-    gl.bindTexture(gl.TEXTURE_2D, tgt.bloomTexA);
-    gl.uniform2f(bu('uTexelStep'), 0, 1.8 / tgt.bloomH);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, lv.fboB);
+      gl.bindTexture(gl.TEXTURE_2D, lv.texA);
+      gl.uniform2f(bu('uTexelStep'), 0, 1.0 / lv.h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      blurSrc = lv.texB;
+    }
 
     // --- Pass 4: Composite + Cross-Scale Depth SSAO + DOF + Sky + ACES ---
     gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
@@ -764,13 +797,15 @@ export class VoxelGLRenderer {
     gl.bindTexture(gl.TEXTURE_2D, tgt.colorTex);
     gl.uniform1i(cu('uSceneTex'), 0);
 
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, tgt.bloomTexB);
-    gl.uniform1i(cu('uBloomTex'), 1);
+    for (let i = 0; i < 4; i++) {
+      gl.activeTexture(gl.TEXTURE1 + i);
+      gl.bindTexture(gl.TEXTURE_2D, tgt.bloom[i].texB);
+      gl.uniform1i(cu(`uBloom${i}`), 1 + i);
+    }
 
-    gl.activeTexture(gl.TEXTURE2);
+    gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, tgt.depthTex);
-    gl.uniform1i(cu('uDepthTex'), 2);
+    gl.uniform1i(cu('uDepthTex'), 5);
 
     gl.uniformMatrix4fv(cu('uInvViewProj'), false, invViewProj);
     gl.uniform3fv(cu('uCameraPos'), eye);
@@ -814,7 +849,17 @@ export class VoxelGLRenderer {
     const width = Math.max(128, Math.min(2048, Math.floor(spec?.width ?? 900)));
     const height = Math.max(128, Math.min(2048, Math.floor(spec?.height ?? 720)));
     const targetBounds = spec?.layer ? (this.layerBounds.get(spec.layer) ?? this.bounds) : this.bounds;
-    const cam = resolveCameraSpec(targetBounds, this.worldSize, this.scene.projection, width / height, spec);
+    const effectiveSpec: CameraSpec | undefined =
+      !spec?.eye && !spec?.layer && !spec?.box && (!spec?.preset || spec.preset === 'hero') && this.scene.heroCamera
+        ? {
+            ...spec,
+            eye: this.scene.heroCamera.eye,
+            target: this.scene.heroCamera.target,
+            fov: spec?.fov ?? this.scene.heroCamera.fov,
+            projection: spec?.projection ?? this.scene.heroCamera.projection
+          }
+        : spec;
+    const cam = resolveCameraSpec(targetBounds, this.worldSize, this.scene.projection, width / height, effectiveSpec, this.bounds);
 
     const outTex = this.createColorTex(width, height, gl.RGBA8, false);
     const outFbo = gl.createFramebuffer()!;

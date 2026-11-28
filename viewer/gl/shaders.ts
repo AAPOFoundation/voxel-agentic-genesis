@@ -22,6 +22,7 @@ void main() {}
 
 export const MAIN_VS = `#version 300 es
 precision highp float;
+invariant gl_Position;
 
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in float aFaceIdx;
@@ -87,6 +88,7 @@ uniform sampler2D uPropsTex;
 uniform ivec2 uMatTexSize;
 uniform sampler2D uShadowMap;
 uniform float uShadowTexelSize;
+uniform float uShadowDepthRange;
 
 uniform vec3 uCameraPos;
 uniform vec3 uSunDir;
@@ -151,7 +153,7 @@ float sampleShadow(vec4 lightClip, float ndotl) {
   if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z > 1.0) {
     return 1.0;
   }
-  float bias = max(0.00055, 0.0016 * (1.0 - ndotl));
+  float bias = (0.04 + 0.14 * (1.0 - ndotl)) / max(1.0, uShadowDepthRange);
   float lit = 0.0;
   float spread = 1.35 * uShadowTexelSize;
   for (int i = 0; i < 9; i++) {
@@ -171,8 +173,10 @@ void main() {
   float opacity = albedoSample.a;
   float roughness = propsSample.r;
   float emissive = propsSample.g * 4.0;
-  float jitterAmp = propsSample.b * 0.2;
-  float bevelAmp = propsSample.a;
+  bool translucent = opacity < 0.985;
+  bool isGlass = translucent && propsSample.b > 0.5;
+  float jitterAmp = translucent ? 0.0 : propsSample.b * 0.2;
+  float bevelAmp = translucent ? 0.0 : propsSample.a;
 
   // Exact integer voxel coordinate & sub-voxel face UV on BOTH macro chunks & instanced micro-voxels
   vec3 insidePos = vLocalPos - vLocalNormal * 0.002;
@@ -203,13 +207,14 @@ void main() {
   albedo *= 1.0 - (groove * 0.13 + outerCrisp * 0.10) * bevelAmp * bevelFade;
 
   vec3 N = normalize(vNormal);
+  if (!gl_FrontFacing) N = -N;
   vec3 L = normalize(uSunDir);
   vec3 V = normalize(uCameraPos - vWorldPos);
   vec3 skyLinear = pow(mix(uSkyHorizon, uSkyTop, clamp(N.y, 0.0, 1.0)), vec3(2.2));
   vec3 groundLinear = pow(uGroundBounce, vec3(2.2));
   vec3 sunLinear = pow(uSunColor, vec3(2.2));
 
-  bool isWater = opacity < 0.98 && N.y > 0.5;
+  bool isWater = translucent && !isGlass && N.y > 0.5;
   if (isWater) {
     float w1 = sin(vWorldPos.x * 0.35 + vWorldPos.z * 0.24) * 0.04;
     float w2 = cos(vWorldPos.x * 0.20 - vWorldPos.z * 0.48) * 0.03;
@@ -241,8 +246,11 @@ void main() {
     vec3 toL = lPos - vWorldPos;
     float dist = length(toL);
     if (dist < lRad) {
-      float falloff = clamp(1.0 - dist / lRad, 0.0, 1.0);
-      float att = (falloff * falloff) / (1.0 + 0.045 * dist * dist);
+      float x = dist / lRad;
+      float win = clamp(1.0 - x * x * x * x, 0.0, 1.0);
+      win *= win;
+      float s = 0.4 * lRad;
+      float att = win / (1.0 + (dist * dist) / max(0.01, s * s));
       float wrapDiff = clamp(dot(N, toL / max(0.001, dist)) * 0.72 + 0.28, 0.0, 1.0);
       vec3 lCol = pow(uLightColInt[i].rgb, vec3(2.2));
       pointLightAccum += lCol * uLightColInt[i].w * att * wrapDiff;
@@ -250,34 +258,38 @@ void main() {
   }
 
   vec3 H = normalize(L + V);
-  float specPower = isWater ? 96.0 : mix(56.0, 6.0, roughness);
-  float specStrength = isWater ? 1.15 : (1.0 - roughness) * 0.26;
+  float specPower = isWater ? 96.0 : (isGlass ? 80.0 : mix(56.0, 6.0, roughness));
+  float specStrength = isWater ? 1.15 : (isGlass ? 0.55 : (1.0 - roughness) * 0.26);
   vec3 specLight = sunLinear * pow(max(dot(N, H), 0.0), specPower) * specStrength * shadow * ndotl;
 
-  vec3 lit = albedo * (ambientLight + directLight + pointLightAccum * aoAmbient) + specLight;
-  vec3 emitColor = baseColor * emissive * 1.65;
-  lit += emitColor;
+  vec3 diffuse = albedo * (ambientLight + directLight + pointLightAccum * aoAmbient);
+  if (isGlass) diffuse *= 0.30;
+  vec3 emitColor = baseColor * emissive;
+  vec3 lit = diffuse + specLight + emitColor;
 
   // Schlick Fresnel sky reflection on translucent water & glass surfaces
-  float outAlpha = opacity;
-  if (opacity < 0.98) {
-    float fresnel = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
+  float outAlpha = 1.0;
+  if (translucent) {
+    float F = 0.04 + 0.96 * pow(1.0 - abs(dot(N, V)), 5.0);
+    float refl = F * (isGlass ? 0.45 : 0.65);
     vec3 skyRefl = mix(pow(uSkyHorizon, vec3(2.2)), pow(uSkyTop, vec3(2.2)), 0.45);
-    lit = mix(lit, skyRefl * 1.15 + specLight, clamp(fresnel * 0.65, 0.0, 0.72));
-    outAlpha = clamp(mix(opacity, 0.94, fresnel * 0.65), 0.12, 0.96);
+    lit = mix(lit, skyRefl + specLight, refl);
+    outAlpha = clamp(opacity + (1.0 - opacity) * refl, 0.04, 0.96);
   }
 
+  float fogT = 1.0;
   if (uFogDensity > 0.00001) {
     float dist = max(0.0, length(uCameraPos - vWorldPos) - uFogStart);
     float heightAtten = exp(-max(0.0, vWorldPos.y - 12.0) * 0.012);
-    float fogFactor = 1.0 - exp(-pow(dist * uFogDensity * (0.65 + 0.35 * heightAtten), 1.3));
+    float fogFactor = clamp(1.0 - exp(-pow(dist * uFogDensity * (0.65 + 0.35 * heightAtten), 1.3)), 0.0, 0.84);
     float sunAlign = pow(max(dot(-V, L), 0.0), 4.0);
     vec3 fogLinear = pow(uFogColor, vec3(2.2)) + sunLinear * sunAlign * 0.22;
-    lit = mix(lit, fogLinear, clamp(fogFactor, 0.0, 0.84));
+    lit = mix(lit, fogLinear, fogFactor);
+    fogT = 1.0 - fogFactor;
   }
 
   oColor = vec4(lit, outAlpha);
-  oEmissive = vec4(emitColor, outAlpha);
+  oEmissive = vec4(emitColor * fogT, outAlpha);
 }
 `;
 
@@ -330,7 +342,10 @@ export const COMPOSITE_FS = `#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uSceneTex;
-uniform sampler2D uBloomTex;
+uniform sampler2D uBloom0;
+uniform sampler2D uBloom1;
+uniform sampler2D uBloom2;
+uniform sampler2D uBloom3;
 uniform sampler2D uDepthTex;
 uniform mat4 uInvViewProj;
 uniform vec3 uCameraPos;
@@ -412,12 +427,13 @@ float computeContactSSAO(vec2 uv, float centerDepth) {
   // Flip screen-derivative normal toward camera if needed
   if (dot(N, uCameraPos - cPos) < 0.0) N = -N;
 
+  float pxPerUnit = 1.0 / max(1e-4, min(length(dx), length(dy)));
   float ang = hash21(gl_FragCoord.xy) * 6.2831853;
   mat2 rot = mat2(cos(ang), -sin(ang), sin(ang), cos(ang));
 
   float occ = 0.0;
   for (int i = 0; i < 8; i++) {
-    float rPx = (i < 4) ? 5.0 : 10.0;
+    float rPx = clamp((i < 4 ? 0.65 : 1.5) * pxPerUnit, 2.0, 40.0);
     vec2 sUv = uv + (rot * SSAO_DIRS[i]) * uInvRes * rPx;
     float sDepth = texture(uDepthTex, sUv).r;
     if (sDepth >= 0.99995) continue;
@@ -425,7 +441,7 @@ float computeContactSSAO(vec2 uv, float centerDepth) {
     vec3 diff = sPos - cPos;
     float dist = length(diff);
     if (dist < 0.08 || dist > 2.6) continue;
-    float rangeW = smoothstep(2.6, 0.25, dist);
+    float rangeW = 1.0 - smoothstep(0.25, 2.6, dist);
     float nDot = dot(N, diff / dist);
     occ += smoothstep(0.18, 0.65, nDot) * rangeW;
   }
@@ -449,7 +465,12 @@ vec3 sampleSceneDof(vec2 uv, float blurPx) {
 
 void main() {
   float depth = texture(uDepthTex, vUv).r;
-  vec3 bloom = texture(uBloomTex, vUv).rgb * uBloomStrength;
+  vec3 bloom = (
+    texture(uBloom0, vUv).rgb * 0.40 +
+    texture(uBloom1, vUv).rgb * 0.30 +
+    texture(uBloom2, vUv).rgb * 0.20 +
+    texture(uBloom3, vUv).rgb * 0.10
+  ) * uBloomStrength;
   vec3 finalRgb;
 
   if (depth >= 0.99995) {
@@ -478,7 +499,7 @@ void main() {
       vec3 mapped = acesToneMap((sky + bloom) * uExposure);
       finalRgb = pow(mapped, vec3(1.0 / 2.2));
     } else {
-      vec3 bgLinear = pow(uBgColor, vec3(2.2)) + bloom;
+      vec3 bgLinear = pow(uBgColor, vec3(2.2)) + acesToneMap(bloom * uExposure);
       finalRgb = pow(clamp(bgLinear, 0.0, 1.0), vec3(1.0 / 2.2));
     }
   } else {

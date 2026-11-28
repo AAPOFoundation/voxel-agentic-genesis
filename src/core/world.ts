@@ -53,6 +53,7 @@ export class World {
   rev = 0;
   log: WorldLogRecord[] = [];
   lastDirtyChunks = new Set<number>();
+  sharedData: Record<string, unknown> = {};
 
   constructor(config: Partial<WorldConfig>, scenePatch?: Partial<SceneConfig>) {
     this.config = validateWorldConfig(config);
@@ -116,11 +117,13 @@ export class World {
       layerMicroAssets,
       layerMicroInstances,
       layerLights,
+      shared: this.sharedData,
       layerBoundsLookup: (name?: string) => {
         if (!name) return belowStore.bounds();
         const found = this.layers.find(l => l.name === name);
-        return found ? found.store.bounds() : null;
-      }
+        return found ? layerInfoOf(found, knownMicroAssets).bounds : null;
+      },
+      layerAtLookup: (x: number, y: number, z: number) => this.layerAt(x, y, z)
     });
 
     candidateStore.pruneEmpty();
@@ -135,6 +138,7 @@ export class World {
       existing.microAssets = layerMicroAssets;
       existing.microInstances = layerMicroInstances;
       existing.lights = layerLights;
+      existing.readsBelow = run.readsBelow;
       existing.visible = true;
     } else {
       this.layers.push({
@@ -146,7 +150,8 @@ export class World {
         store: candidateStore,
         microAssets: layerMicroAssets,
         microInstances: layerMicroInstances,
-        lights: layerLights
+        lights: layerLights,
+        readsBelow: run.readsBelow
       });
     }
 
@@ -159,16 +164,54 @@ export class World {
       this.log.push({ op: 'exec', layer: layerName, script: opts.script, seed, order });
     }
 
+    // Automated v0.3.0 lint warnings (L4 light cap, L5 opaque glass, L8 stale dependents, L9 0 micro-props)
+    const warnings = [...run.warnings];
+    const totalLights = this.layers.reduce((n, l) => n + (l.visible ? l.lights.length : 0), 0);
+    if (totalLights > 48) {
+      warnings.push(
+        `LIGHTS: ${totalLights} active point lights exceed the 48-light per-frame cap; renderer selects the 48 strongest near the camera. Merge clustered lanterns into fewer, larger lights.`
+      );
+    }
+    for (const mName of run.registeredMaterials) {
+      const m = this.materials.get(this.materials.idOf(mName));
+      if (m && m.opacity < 0.99 && m.surface === 'glass' && m.opacity > 0.35) {
+        warnings.push(
+          `GLASS: "${m.name}" has opacity ${m.opacity.toFixed(2)} — use opacity 0.15–0.28 for see-through domes/windows.`
+        );
+      }
+    }
+    const staleDeps = this.layers
+      .filter(l => l.visible && l.name !== layerName && l.order > order && l.readsBelow)
+      .map(l => l.name);
+    if (existing && staleDeps.length > 0) {
+      warnings.push(
+        `STALE: layer(s) [${staleDeps.join(', ')}] sampled ground below "${layerName}" — re-run them if terrain heights changed.`
+      );
+    }
+    const totalMicro = this.layers.reduce((n, l) => n + (l.visible ? l.microInstances.length : 0), 0);
+    const totalVoxels = this.composite.countSolid();
+    if (this.rev >= 3 && totalVoxels > 20000 && totalMicro === 0) {
+      warnings.push(
+        `HINT: 0 micro-instances placed yet. Use ctx.micro.presets or ctx.micro.define for 0.25x–0.5x fine details (foliage, lamps, railings, props).`
+      );
+    }
+
+    const updatedLayer = this.layers.find(l => l.name === layerName)!;
     return {
       rev: this.rev,
       layer: layerName,
       seed,
       layerVoxels: candidateStore.countSolid(),
-      totalVoxels: this.composite.countSolid(),
+      totalVoxels,
+      microAssets: layerMicroAssets.size,
+      microInstances: layerMicroInstances.length,
+      lights: layerLights.length,
       dirtyChunks: dirtyChunks.size,
-      bounds: candidateStore.bounds(),
+      bounds: layerInfoOf(updatedLayer, knownMicroAssets).bounds,
       materialsRegistered: run.registeredMaterials,
-      warnings: run.warnings,
+      warnings,
+      ...(run.logs.length > 0 ? { logs: run.logs } : {}),
+      ...(run.returned !== undefined ? { returned: run.returned } : {}),
       ms: Math.round((performance.now() - start) * 10) / 10
     };
   }
@@ -205,7 +248,11 @@ export class World {
 
   updateScene(patch: Partial<SceneConfig>, recordLog = true): SceneConfig {
     if (patch.preset && patch.preset !== this.scene.preset) {
-      this.scene = createSceneConfig(patch.preset, patch);
+      // Preserve saved heroCamera when switching lighting presets (F7 fix!)
+      this.scene = createSceneConfig(patch.preset, {
+        ...(this.scene.heroCamera ? { heroCamera: this.scene.heroCamera } : {}),
+        ...patch
+      });
     } else {
       this.scene = { ...this.scene, ...patch };
     }
@@ -221,7 +268,11 @@ export class World {
   }
 
   listLayers(): LayerInfo[] {
-    return sortedLayers(this.layers).map(layerInfoOf);
+    const assetMap = new Map<string, MicroAssetDef>();
+    for (const l of this.layers) {
+      for (const [k, v] of l.microAssets) assetMap.set(k, v);
+    }
+    return sortedLayers(this.layers).map(l => layerInfoOf(l, assetMap));
   }
 
   /** Return the topmost visible layer that authored the voxel at (x, y, z), or null if air. */

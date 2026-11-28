@@ -29,6 +29,7 @@ export interface MaterialDef {
   opacity?: number;
   jitter?: number;
   bevel?: number;
+  surface?: 'water' | 'glass';
 }
 
 export interface MaterialRecord {
@@ -40,9 +41,10 @@ export interface MaterialRecord {
   opacity: number;
   jitter: number;
   bevel: number;
+  surface?: 'water' | 'glass';
 }
 
-export type LightingPresetName = 'cycladic-noon' | 'golden-hour' | 'mediterranean-gold' | 'dusk' | 'overcast';
+export type LightingPresetName = 'cycladic-noon' | 'golden-hour' | 'mediterranean-gold' | 'dusk' | 'twilight' | 'overcast';
 export type ProjectionMode = 'isometric' | 'perspective';
 
 export interface SceneConfig {
@@ -88,6 +90,7 @@ export interface CameraSpec {
   target?: Vec3;
   fov?: number;
   orthoMargin?: number;
+  fit?: 'none' | 'contain';
   width?: number;
   height?: number;
   layer?: string;
@@ -118,10 +121,15 @@ export interface ExecResult {
   seed: number;
   layerVoxels: number;
   totalVoxels: number;
+  microAssets: number;
+  microInstances: number;
+  lights: number;
   dirtyChunks: number;
   bounds: Bounds3 | null;
   materialsRegistered: string[];
   warnings: string[];
+  logs?: string[];
+  returned?: unknown;
   ms: number;
 }
 

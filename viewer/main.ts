@@ -389,26 +389,32 @@ if (isStaticExport && window.__VAG_STATIC_STATE__) {
   fetchState(true);
   fetchPins();
   const sse = new EventSource('/api/events');
-  sse.onmessage = async ev => {
-    try {
-      const msg = JSON.parse(ev.data);
-      if (msg.type === 'state') {
-        await fetchDeltaOrState(Number(msg.rev));
-      } else if (msg.type === 'camera' && followAgent && currentState) {
-        renderer.applyCameraSpec(msg.spec);
-        projBtn.textContent = renderer.camera.projection === 'isometric' ? 'Cam: Isometric' : 'Cam: Perspective';
-        needsRedraw = true;
-      } else if (msg.type === 'capture' && currentState) {
-        const dataUrl = renderer.capturePngDataUrl(msg.spec);
-        await fetch(`/api/capture/${encodeURIComponent(msg.id)}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ dataUrl })
-        });
-      }
-    } catch {
-      // Ignore transient parse/network glitches
-    }
+  let sseChain = Promise.resolve();
+  sse.onmessage = ev => {
+    sseChain = sseChain
+      .then(async () => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'state') {
+          await fetchDeltaOrState(Number(msg.rev));
+        } else if (msg.type === 'camera' && followAgent && currentState) {
+          renderer.applyCameraSpec(msg.spec);
+          projBtn.textContent = renderer.camera.projection === 'isometric' ? 'Cam: Isometric' : 'Cam: Perspective';
+          needsRedraw = true;
+        } else if (msg.type === 'capture' && currentState) {
+          const prevScene = renderer.scene;
+          renderer.scene = currentState.scene;
+          const dataUrl = renderer.capturePngDataUrl(msg.spec);
+          renderer.scene = prevScene;
+          await fetch(`/api/capture/${encodeURIComponent(msg.id)}`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ dataUrl })
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore transient parse/network glitches
+      });
   };
 }
 

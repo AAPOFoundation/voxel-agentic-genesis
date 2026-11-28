@@ -83,6 +83,26 @@ export const SCENE_PRESETS: Record<LightingPresetName, SceneConfig> = {
     useSkyDome: true,
     exposure: 1.06
   },
+  twilight: {
+    preset: 'twilight',
+    projection: 'perspective',
+    sunAzimuth: -52,
+    sunElevation: 8,
+    sunColor: [255, 170, 140],
+    sunIntensity: 0.48,
+    skyTop: [46, 52, 98],
+    skyHorizon: [212, 136, 148],
+    groundBounce: [64, 58, 86],
+    ambientIntensity: 0.30,
+    fogColor: [142, 114, 148],
+    fogDensity: 0.0018,
+    bloomStrength: 0.38,
+    aoStrength: 0.82,
+    dofStrength: 0.2,
+    bgColor: [142, 114, 148],
+    useSkyDome: true,
+    exposure: 1.22
+  },
   overcast: {
     preset: 'overcast',
     projection: 'isometric',
