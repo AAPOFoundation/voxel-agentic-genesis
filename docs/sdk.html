@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Voxel Agentic Genesis v0.2 — SDK & MCP Reference</title>
+  <title>Voxel Agentic Genesis v0.4.0 — SDK & MCP Reference</title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; background: #0b0f17; color: #f3f4f6; line-height: 1.55; }
@@ -27,10 +27,10 @@
 </head>
 <body>
   <header>
-    <h1>Voxel Agentic Genesis <span style="color:#f59e0b">v0.2</span> — SDK &amp; MCP Reference</h1>
-    <p class="sub">Searchable reference for the 7 MCP tools, sandboxed <code>ctx</code> procedural voxel SDK (multi-scale 1× / 0.5× / 0.25× octave ladder, translucent water, local point lights), and Blender/Godot importers.</p>
+    <h1>Voxel Agentic Genesis <span style="color:#f59e0b">v0.4.0</span> — SDK &amp; MCP Reference</h1>
+    <p class="sub">Searchable reference for all 8 MCP tools, sandboxed <code>ctx</code> procedural voxel SDK (1× / 0.5× / 0.25× / 0.125× voxels, glass and water, shared state, local point lights), and Blender/Godot importers.</p>
     <div class="toolbar">
-      <input id="q" class="search" type="search" placeholder="Filter tools & SDK methods (e.g. archSpan, fillWater, sakuraTree, world_export)…" />
+      <input id="q" aria-label="Search the SDK and MCP reference" class="search" type="search" placeholder="Filter tools & SDK methods (e.g. catenary, dome, append, LOW_MOOD_CONTRAST)…" />
       <a class="btn primary" href="https://github.com/AAPOFoundation/voxel-agentic-genesis" target="_blank">GitHub Repo</a>
       <a class="btn" href="../integrations/blender/voxel_agentic_importer.py">Blender 4.x Add-on</a>
       <a class="btn" href="../integrations/godot/voxel_agentic_import.gd">Godot 4.x Importer</a>
@@ -40,38 +40,208 @@
   <script>
     const SECTIONS = [
       {
-        title: 'MCP Tools (stdio & Streamable HTTP /mcp)',
-        items: [
-          { tag: 'mcp', sig: 'world_open({ name, size, seed, fresh, preset })', desc: 'Open or create a sparse 16³-chunked voxel world (up to 512×512×256) and return the SDK cheatsheet & live viewer URL.', code: '{ "name": "kyoto-canal", "size": [168, 152, 84], "preset": "dusk", "fresh": true }' },
-          { tag: 'mcp', sig: 'world_exec({ layer, script, seed?, order? })', desc: 'Execute deterministic JS inside an isolated node:vm sandbox targeting a named layer. Re-running replaces only that layer cleanly.', code: '{ "layer": "bridge", "script": "ctx.prim.archSpan({ x:40, y:6, z:50, axis:\'x\', span:18, width:6, archRise:5, mat:\'stone\', railMat:\'vermilion\' });" }' },
-          { tag: 'mcp', sig: 'world_look({ view: "render"|"query"|"pins", ... })', desc: 'Capture a real WebGL2 PNG render for multimodal self-critique, query exact groundY heights, or read human Co-Edit Pins dropped in the viewer.', code: '{ "view": "pins", "clearPins": true }' },
-          { tag: 'mcp', sig: 'world_scene({ preset, useSkyDome, heroCamera, ... })', desc: 'Set lighting preset (cycladic-noon, mediterranean-gold, golden-hour, dusk, overcast), fog, bloom, AO, and default heroCamera.', code: '{ "preset": "dusk", "useSkyDome": true, "heroCamera": { "eye": [140, 48, 150], "target": [80, 18, 74] } }' },
-          { tag: 'mcp', sig: 'world_export({ format: "glb"|"vox"|"html", path? })', desc: 'Zero-dependency export to binary glTF 2.0 (.glb with baked AO + matte/emissive/translucent PBR), MagicaVoxel (.vox), or offline WebGL2 showcase (.html).', code: '{ "format": "html" }' },
-          { tag: 'mcp', sig: 'world_layer / world_undo', desc: 'Show, hide, reorder, inspect, delete named layers, or cleanly undo up to 20 revisions via JSONL replay.', code: '{ "action": "list" }' }
+        "title": "MCP Tools (stdio & Streamable HTTP /mcp)",
+        "items": [
+          {
+            "tag": "mcp",
+            "sig": "world_open({ name?, size?, seed?, fresh?, preset? })",
+            "desc": "Open/create a named world; default [64,64,48], max [512,512,256]. Size is [width(x), depth(z), height(y)], y is UP. Names use lowercase letters, digits and hyphens (1–48 chars). fresh:true backs up an existing save. Returns viewer URL and SDK signatures.",
+            "code": "{ \"name\": \"rio-doro\", \"size\": [168,152,84], \"preset\": \"golden-hour\" }"
+          },
+          {
+            "tag": "mcp v0.4",
+            "sig": "world_exec({ layer, script, seed?, order?, append? })",
+            "desc": "Run deterministic JavaScript in one layer. Default replaces its script; append:true replays the existing script plus a scoped patch. Layers composite in ascending order; queries see only lower layers. Re-run dependent layers after ground changes. Responses include warnings, logs, returned values, voxel/micro/light counts and timing.",
+            "code": "{ \"layer\": \"details\", \"append\": true, \"script\": \"ctx.light(64,14,52,{color:'#ffc878',intensity:2,radius:18}); console.log('added lamp'); return {lights:1};\" }"
+          },
+          {
+            "tag": "mcp v0.4",
+            "sig": "world_exec_batch({ layers: [{ layer, script, seed?, order?, append? }, ...] })",
+            "desc": "Execute 1–8 layers sequentially in one round-trip. Each receives the same SDK and supports append. Results contain per-layer summaries. This is not an atomic transaction: earlier successful layers remain if a later script fails.",
+            "code": "{ \"layers\": [{ \"layer\": \"terrain\", \"order\": 0, \"script\": \"ctx.mat('stone',{rgb:'#81766b'}); ctx.prim.box(8,0,8,32,4,32,'stone');\" }, { \"layer\": \"props\", \"order\": 10, \"script\": \"console.log(ctx.query.groundY(20,20));\" }] }"
+          },
+          {
+            "tag": "mcp",
+            "sig": "world_layer({ action, layer?, order? })",
+            "desc": "action: list | inspect | show | hide | delete | reorder. inspect returns script and bounds; named mutations require layer; reorder also uses order. Visibility changes retain the script.",
+            "code": "{ \"action\": \"inspect\", \"layer\": \"terrain\" }"
+          },
+          {
+            "tag": "mcp v0.3–v0.4",
+            "sig": "world_scene({ preset?, useSkyDome?, titleCard?, heroCamera?, ... })",
+            "desc": "Presets: cycladic-noon, mediterranean-gold, golden-hour, dusk, twilight, overcast. Controls: projection, sunAzimuth, sunElevation, sunIntensity, sunColor, ambientIntensity, skyTop, skyHorizon, fogColor, fogDensity, bloomStrength, aoStrength, exposure, bgColor. Colors are RGB arrays. titleCard:{title,subtitle?} appears in viewer/HTML, not GLB geometry. heroCamera:{eye,target,fov?,projection?} persists across preset changes and returns hero coverage telemetry.",
+            "code": "{ \"preset\": \"twilight\", \"useSkyDome\": true, \"sunIntensity\": 0.55, \"ambientIntensity\": 0.3, \"titleCard\": { \"title\": \"Rio d'Oro\", \"subtitle\": \"VENEZIA · V0.4 MCP\" }, \"heroCamera\": { \"eye\": [255,182,287], \"target\": [84,23,77], \"fov\": 34, \"projection\": \"perspective\" } }"
+          },
+          {
+            "tag": "mcp v0.3",
+            "sig": "world_look({ view?, preset?, views?, eye?, target?, fov?, fit?, ... })",
+            "desc": "view: render (default) | query | pins. Render presets: hero, isometric, iso-back, iso-left, iso-right, street, top, closeup. views accepts up to 4 presets. fov:15–90 (default 38); fit:none|contain; projection:isometric|perspective; orthoMargin:1–2. Frame layer or box:[x1,y1,z1,x2,y2,z2]. width/height:128–2048 (default 800×640). Each PNG is followed by spatial telemetry. query accepts samplePoints:[[x,z],...]; pins accepts clearPins:true.",
+            "code": "{ \"views\": [\"hero\",\"top\"], \"fit\": \"contain\", \"fov\": 34, \"width\": 1280, \"height\": 720 }"
+          },
+          {
+            "tag": "mcp",
+            "sig": "world_export({ format: \"glb\"|\"vox\"|\"html\", path? })",
+            "desc": "Export GLB with macro geometry, deduplicated micro assets, translucent VEC4 opacity and per-material emissive strength; VOX volume; or a self-contained interactive HTML viewer. Default path: ~/.voxel-agentic-genesis/exports/<name>.<format>. HTML retains the saved camera and title card.",
+            "code": "{ \"format\": \"html\", \"path\": \"./showcase.html\" }"
+          },
+          {
+            "tag": "mcp",
+            "sig": "world_undo({ steps? })",
+            "desc": "Replay the JSONL history to undo the last 1–20 build, layer or scene revisions (default 1).",
+            "code": "{ \"steps\": 1 }"
+          }
         ]
       },
       {
-        title: 'v0.2 Universal Geometry, Terrain & Roof Helpers',
-        items: [
-          { tag: 'v0.2 prim', sig: 'ctx.prim.archSpan({ x, y, z, axis, span, width, archRise, mat, deckMat?, railMat?, carveUnder? })', desc: 'Universal parabolic arched span for stone/vermilion footbridges, aqueducts, tunnel vaults, and round Hobbit openings.', code: 'ctx.prim.archSpan({ x: 32, y: 6, z: 48, axis: "x", span: 20, width: 6, archRise: 5, mat: stone, railMat: vermilion, carveUnder: true });' },
-          { tag: 'v0.2 terrain', sig: 'ctx.terrain.fillWater({ x1, z1, x2, z2, waterY, minY?, waterMat })', desc: 'Fills carved canals, coves, rivers, and ponds cleanly up to waterY strictly in AIR cells—never overwrites stone banks or stepping stones.', code: 'const water = ctx.mat("water", { rgb: "#3b8c9a", opacity: 0.58, roughness: 0.08 });\nctx.terrain.fillWater({ x1: 20, z1: 10, x2: 140, z2: 130, waterY: 8, waterMat: water });' },
-          { tag: 'v0.2 arch', sig: 'ctx.arch.pitchedRoof({ x1, z1, x2, z2, y, style: "gable"|"hip"|"pagoda", pitch, overhang, snowCapMat? })', desc: 'Genre-agnostic pitched roof supporting gable, hip, upturned pagoda eaves, gable wall infill, and optional alpine snow caps.', code: 'ctx.arch.pitchedRoof({ x1: 24, z1: 24, x2: 44, z2: 38, y: 22, style: "pagoda", pitch: 0.55, overhang: 2, mat: slate, ridgeMat: gold });' },
-          { tag: 'terrain', sig: 'ctx.terrain.splineRoad({ points, width, mat, altMat?, borderMat?, carveAbove? })', desc: 'Sculpts organic winding hillside roads/lanes with stone retaining walls and returns tangent/normal frames for flanking structures.', code: 'const frames = ctx.terrain.splineRoad({ points: [[10,120],[80,70],[140,24]], width: 7, mat: cobble });' },
-          { tag: 'core', sig: 'ctx.mat(name, { rgb, roughness?, emissive?, opacity?, jitter?, bevel? })', desc: 'Register up to 65,534 custom materials. Set opacity < 0.95 for Schlick-Fresnel alpha-blended water/glass and emissive > 0 for HDR bloom.', code: 'const glow = ctx.mat("shoji", { rgb: "#ffdf9e", emissive: 2.2, roughness: 0.3 });' },
-          { tag: 'lighting', sig: 'ctx.light(x, y, z, { color, intensity, radius })', desc: 'Place up to 48 real warm/colored dynamic point lights scoped to the active layer.', code: 'ctx.light(64, 14, 52, { color: "#ffbe76", intensity: 1.8, radius: 22 });' }
+        "title": "v0.3–v0.4 Geometry, Shared State & Diagnostics",
+        "items": [
+          {
+            "tag": "v0.3 prim",
+            "sig": "ctx.prim.dome({ cx, y, cz, r, ry?, glassMat, ribMat?, baseRingMat?, ribs?, shell?, clearInside?, door? })",
+            "desc": "Hollow dome with ribs:{geodesic:1|2|3|4} or {meridians,parallels}; shell:1; door:{face,width,height}. Returns {interior,floorY,apex}. Set clearInside:false when enclosing existing crops. Use glass opacity 0.15–0.28, surface:'glass', jitter:0 and bevel:0.",
+            "code": "const glass=ctx.mat(\"glass\",{rgb:\"#b5dfdf\",opacity:0.20,surface:\"glass\",jitter:0,bevel:0});\nctx.prim.dome({cx:64,y:14,cz:64,r:30,glassMat:glass,ribMat:\"stone\",ribs:{geodesic:2},clearInside:false});"
+          },
+          {
+            "tag": "v0.3 prim",
+            "sig": "ctx.prim.portal({ x, y, z, face, shape, width, height?, depth, frameMat?, frameWidth?, frameProud?, leafMat?, leafInset?, knobMat?, sillMat? })",
+            "desc": "face:+x|-x|+z|-z; shape:round|arch|pointed|rect. Carves an opening with optional frame, recessed leaf, knob and sill. x/z locate its horizontal center; y is its base. frameProud:0|1. Returns {center,inner}.",
+            "code": "ctx.prim.portal({x:40,y:10,z:60,face:\"+z\",shape:\"arch\",width:5,height:8,depth:2,frameMat:\"stone\",leafMat:\"wood\"});"
+          },
+          {
+            "tag": "v0.3 prim",
+            "sig": "ctx.prim.revolve({ cx, y, cz, profile: [[r,dy],...], mat, hollow? })",
+            "desc": "Revolve a radius/height profile around the vertical axis for urns, towers, bowls and other rotational forms.",
+            "code": "ctx.prim.revolve({cx:40,y:10,cz:40,profile:[[3,0],[5,3],[4,7],[5,8]],mat:\"stone\",hollow:1});"
+          },
+          {
+            "tag": "v0.3 arch",
+            "sig": "ctx.arch.bridge({ from, to, baseY?, width, rise, arches?, archShape?, deck?, mat, deckMat?, parapetMat?, parapetHeight?, lampEvery? })",
+            "desc": "from/to are [x,z], allowing arbitrary directions. Defaults ground endpoints on lower layers. archShape:segmental|round|pointed; deck:steps|ramp|flat. Returns {apex,lampPosts,frames}; lampPosts are anchors, not point lights.",
+            "code": "const bridge=ctx.arch.bridge({from:[45,60],to:[90,65],width:9,rise:8,deck:\"steps\",mat:\"stone\",parapetHeight:2});\nfor(const p of bridge.lampPosts) ctx.light(...p,{color:\"#ffc878\",intensity:1.5,radius:14});"
+          },
+          {
+            "tag": "v0.3 terrain",
+            "sig": "ctx.terrain.channel({ points, width, depth, waterMat, waterLevel?, bedMat, wallMat?, copingMat?, quayWidth?, quayMat? })",
+            "desc": "Carve a spline channel with dark bed, walls, coping and optional quays; returns tangent/normal frames. Place terrain in a lower layer. Water opacity 0.55–0.70 with surface:'water' keeps the bed visible. Reserve room around endpoints for the channel width and quays.",
+            "code": "ctx.shared.canalFrames=ctx.terrain.channel({points:[[60,30],[65,65],[60,100]],width:20,depth:5,waterLevel:8,waterMat:\"water\",bedMat:\"dark-stone\",wallMat:\"stone\",quayWidth:4,quayMat:\"stone\"});"
+          },
+          {
+            "tag": "v0.4 terrain",
+            "sig": "ctx.terrain.plinth({ x1, z1, x2, z2, baseY?, height, shape?, cornerRadius?, organicAmp?, topMat, sideMat, subMat? })",
+            "desc": "Sculpt a rounded, organic or octagonal island. Returns {cx,cz,topY}; topY=baseY+height−1. Use the returned surface for later anchored structures.",
+            "code": "ctx.shared.island=ctx.terrain.plinth({x1:12,z1:12,x2:148,z2:136,baseY:2,height:9,shape:\"rounded\",cornerRadius:18,topMat:\"paving\",sideMat:\"stone\"});"
+          },
+          {
+            "tag": "v0.3–v0.4 placement",
+            "sig": "ctx.scatter({ region, spacing, count?, on?, avoid?, layers?, excludeLayers?, terrainOnly?, maxSlope?, clearance?, margin?, place })",
+            "desc": "region:[x1,z1,x2,z2] | {cx,cz,r} | {frames,side:1|-1|0,offset:[min,max]}. Rejects water, steep slopes and obstructed positions. Without on/layers/excludeLayers filters, the default terrain-only safeguard accepts layer names matching terrain, ground, island, hill, plinth, land, base, snow or meadow; set terrainOnly:false to opt out. Explicit filters replace that heuristic. Defaults maxSlope:3, clearance:3, margin:2. on/avoid are material-name arrays. place receives {x,y,z,i,rng}. Returns {placed,rejected}.",
+            "code": "ctx.scatter({region:[12,12,140,130],spacing:8,count:20,on:[\"grass\"],place:({x,y,z,rng})=>ctx.micro.place(\"tree\",x,y,z,{scale:0.5,yawDeg:rng()*360})});"
+          },
+          {
+            "tag": "v0.3 core",
+            "sig": "ctx.shared / ctx.query / ctx.unset / ctx.carve",
+            "desc": "ctx.shared is persistent shared state across layers for anchors, splines and footprints. ctx.query reads only lower layers: groundY(x,z), surface(x,z), get(x,y,z), isAir(x,y,z), bounds(layer?). groundY returns −1 without ground; place at groundY+1. ctx.unset clears a cell in the current layer to air; ctx.carve masks lower layers. Box variants: ctx.prim.unsetBox / carveBox.",
+            "code": "ctx.shared.anchor={x:40,z:52};\nctx.set(40,10,52,\"stone\");\nctx.unset(40,10,52); // reveals lower layers\nconsole.log(ctx.query.surface(40,52));"
+          },
+          {
+            "tag": "v0.4 diagnostics",
+            "sig": "console.log(...) / return value / script line:column / «HERE»",
+            "desc": "Logs and serializable return values are echoed in world_exec and each batch result. Math.random is seeded to ctx.rng. Exceptions relocate wrapper line numbers to builder source. For source lines longer than 160 characters, a column-aware snippet shows about ±70 characters and «HERE» at the error. Fix non-finite arguments and zero-voxel warnings; MICRO_OVERLAP flags excessive instance density.",
+            "code": "console.log(\"ground\",ctx.query.groundY(40,52));\nreturn {phase:\"details\",anchor:ctx.shared.anchor};"
+          },
+          {
+            "tag": "v0.3–v0.4 vision",
+            "sig": "world_look spatial telemetry / LOW_MOOD_CONTRAST",
+            "desc": "JSON reports camera eye/target/fov/distance/containDistance, frame.inFramePct/screenAreaPct/clipped, per-layer coverage and voxel/micro/light counts, and total/rendered lights. CLIPPED (<80% world), CLIPPED_LAYER (<70% layer), LIGHTS (>48), and CAMERA (eye inside solid) guide repairs. LOW_MOOD_CONTRAST triggers in golden-hour/dusk/twilight with >30,000 solid voxels and <10 point lights. Aim for 100% coverage; add 12–28 warm light pools, then save the verified camera via world_scene.",
+            "code": "{ \"preset\": \"hero\", \"eye\": [230,160,250], \"target\": [84,20,76], \"fit\": \"contain\", \"width\": 1280, \"height\": 720 }"
+          }
         ]
       },
       {
-        title: 'v0.2 Multi-Scale GPU-Instanced Micro-Voxels (ctx.micro)',
-        items: [
-          { tag: '0.5x foliage', sig: 'ctx.micro.presets.sakuraTree / oakTree / snowPine / palmTree', desc: 'New v0.2 genre-agnostic 0.5× micro-voxel trees (Japanese cherry blossoms, Shire/medieval sprawling oaks, frosted alpine pines, curved coastal/desert palms).', code: 'const sakura = ctx.micro.presets.sakuraTree("sakura", { trunkMat: bark, blossomMats: [pink1, pink2, white] });\nctx.micro.place(sakura, 48, groundY, 62, { scale: 0.5, yawDeg: 35 });' },
-          { tag: '0.5x foliage', sig: 'ctx.micro.presets.cypressTree / oliveTree / bushCluster', desc: 'Mediterranean 0.5× GPU-instanced cypresses, branching olive canopies, and flowering roadside shrubs.', code: 'const olive = ctx.micro.presets.oliveTree("olive", { trunkMat: bark, leafMats: [sage1, sage2] });\nctx.micro.place(olive, 30, 8, 40, { scale: 0.5, yawDeg: 110 });' },
-          { tag: '0.25x props', sig: 'ctx.micro.presets.toroLantern / marketCanopy / ornateStreetLamp / parkBench / flowerBox', desc: 'Fine 0.25×-0.30× rotated architectural filigree props batched via gl.drawArraysInstanced and deduplicated in .glb export.', code: 'const toro = ctx.micro.presets.toroLantern("toro", { stoneMat: stone, glowMat: glow });\nctx.micro.place(toro, 56, 9, 44, { scale: 0.28, yawDeg: 0 });' },
-          { tag: 'custom micro', sig: 'ctx.micro.define(name, [w, d, h], m => ...)', desc: 'Author any custom sub-voxel asset (bonsai, Mars rovers, gondolas, chandeliers, signs) and stamp it with continuous rotation & scale.', code: 'const sign = ctx.micro.define("neon-sign", [8, 2, 16], m => { m.box(0,0,0, 7,15,1, neon); });\nctx.micro.place(sign, 60, 22, 48, { scale: 0.3, yawDeg: 90 });' }
+        "title": "Core Materials, Geometry, Terrain & Roof Helpers",
+        "items": [
+          {
+            "tag": "v0.2 prim",
+            "sig": "ctx.prim.archSpan({ x, y, z, axis, span, width, archRise, mat, deckMat?, railMat?, carveUnder? })",
+            "desc": "Universal parabolic arched span for stone/vermilion footbridges, aqueducts, tunnel vaults, and round Hobbit openings.",
+            "code": "ctx.prim.archSpan({ x: 32, y: 6, z: 48, axis: \"x\", span: 20, width: 6, archRise: 5, mat: stone, railMat: vermilion, carveUnder: true });"
+          },
+          {
+            "tag": "v0.2 terrain",
+            "sig": "ctx.terrain.fillWater({ x1, z1, x2, z2, waterY, minY?, waterMat })",
+            "desc": "Fills carved canals, coves, rivers, and ponds cleanly up to waterY strictly in AIR cells—never overwrites stone banks or stepping stones.",
+            "code": "const water = ctx.mat(\"water\", { rgb: \"#3b8c9a\", opacity: 0.58, surface: \"water\", roughness: 0.08 });\nctx.terrain.fillWater({ x1: 20, z1: 10, x2: 140, z2: 130, waterY: 8, waterMat: water });"
+          },
+          {
+            "tag": "v0.2 arch",
+            "sig": "ctx.arch.pitchedRoof({ x1, z1, x2, z2, y, style, mat, ridgeMat?, gableWallMat?, snowCapMat?, pitch?, overhang?, eaveSweep? })",
+            "desc": "Genre-agnostic pitched roof supporting gable, hip, upturned pagoda eaves, gable wall infill, and optional alpine snow caps.",
+            "code": "ctx.arch.pitchedRoof({ x1: 24, z1: 24, x2: 44, z2: 38, y: 22, style: \"pagoda\", pitch: 0.55, overhang: 2, mat: slate, ridgeMat: gold });"
+          },
+          {
+            "tag": "terrain",
+            "sig": "ctx.terrain.splineRoad({ points, width, mat, cobbleAltMat?, borderMat?, wallMat?, carveAbove? })",
+            "desc": "Sculpts organic winding hillside roads/lanes with stone retaining walls and returns tangent/normal frames for flanking structures.",
+            "code": "const frames = ctx.terrain.splineRoad({ points: [[10,120],[80,70],[140,24]], width: 7, mat: cobble });"
+          },
+          {
+            "tag": "core",
+            "sig": "ctx.mat(name, { rgb, roughness?, emissive?, opacity?, surface?: 'water'|'glass', jitter?, bevel? })",
+            "desc": "Register global named materials (up to 65,534). Use surface:'glass' with opacity 0.15–0.28 and jitter:0/bevel:0 for glazing; surface:'water' with opacity 0.55–0.70 over a dark bed. Emissive materials provide visible glow; pair them with ctx.light to illuminate nearby surfaces.",
+            "code": "const glow = ctx.mat(\"shoji\", { rgb: \"#ffdf9e\", emissive: 2.2, roughness: 0.3 });"
+          },
+          {
+            "tag": "lighting",
+            "sig": "ctx.light(x, y, z, { color, intensity, radius })",
+            "desc": "Register layer-scoped point lights; the top 48 camera-relevant lights render per frame. Pair warm lights (intensity 1.5–3, radius 12–22) with emissive geometry (1.2–2.2). Supported intensity:0.1–8; radius:2–48.",
+            "code": "ctx.light(64, 14, 52, { color: \"#ffbe76\", intensity: 1.8, radius: 22 });"
+          }
+        ]
+      },
+      {
+        "title": "Multi-Scale GPU-Instanced Micro-Voxels (0.125× / 0.25× / 0.5×)",
+        "items": [
+          {
+            "tag": "v0.4 micro",
+            "sig": "ctx.micro.catenary({ from, to, sag?, wireMat, bulbMat?, bulbEvery?, scale? })",
+            "desc": "Drooping cable between [x,y,z] endpoints, optionally with emissive bulbs. Default scale:0.125 and bulbEvery:3; returns {asset,bulbPositions}. Bulbs do not automatically create point lights. In v0.4.0 the asset length is capped at 92 micro cells: keep a 0.125× span about 11 voxels or shorter and join spans for long cables. Define cables in one layer to avoid generated asset-name collisions.",
+            "code": "const cable=ctx.micro.catenary({from:[40,20,50],to:[50,20,50],sag:1.2,wireMat:\"iron\",bulbMat:\"glow\",bulbEvery:3,scale:0.125});\nfor(const [x,y,z] of cable.bulbPositions) ctx.light(x,y,z,{color:\"#ffc878\",intensity:1.5,radius:12});"
+          },
+          {
+            "tag": "v0.3 micro",
+            "sig": "ctx.micro.place(name, x, y | 'ground', z, { scale?, yawDeg?, pitchDeg?, rollDeg?, pivot?, paletteMap? })",
+            "desc": "Use 0.5× foliage, 0.25× props and 0.125× cables/mullions. 'ground' resolves lower-layer groundY+1 and skips placement with a warning if there is no ground. Default pivot is bottom-center; rotations and per-instance palette maps are preserved in GLB. Put ground and props in different layers.",
+            "code": "ctx.micro.place(\"rover\",96,\"ground\",108,{scale:0.25,yawDeg:35});"
+          },
+          {
+            "tag": "0.5x foliage",
+            "sig": "ctx.micro.presets.sakuraTree / oakTree / snowPine / palmTree",
+            "desc": "New v0.2 genre-agnostic 0.5× micro-voxel trees (Japanese cherry blossoms, Shire/medieval sprawling oaks, frosted alpine pines, curved coastal/desert palms).",
+            "code": "const sakura = ctx.micro.presets.sakuraTree(\"sakura\", { trunkMat: bark, blossomMats: [pink1, pink2, white] });\nctx.micro.place(sakura, 48, groundY, 62, { scale: 0.5, yawDeg: 35 });"
+          },
+          {
+            "tag": "0.5x foliage",
+            "sig": "ctx.micro.presets.cypressTree / oliveTree / bushCluster",
+            "desc": "Mediterranean 0.5× GPU-instanced cypresses, branching olive canopies, and flowering roadside shrubs.",
+            "code": "const olive = ctx.micro.presets.oliveTree(\"olive\", { trunkMat: bark, leafMats: [sage1, sage2] });\nctx.micro.place(olive, 30, 8, 40, { scale: 0.5, yawDeg: 110 });"
+          },
+          {
+            "tag": "0.25x props",
+            "sig": "ctx.micro.presets.toroLantern / marketCanopy / ornateStreetLamp / parkBench / flowerBox",
+            "desc": "Fine 0.25×-0.30× rotated architectural filigree props batched via gl.drawArraysInstanced and deduplicated in .glb export.",
+            "code": "const toro = ctx.micro.presets.toroLantern(\"toro\", { stoneMat: stone, glowMat: glow });\nctx.micro.place(toro, 56, 9, 44, { scale: 0.28, yawDeg: 0 });"
+          },
+          {
+            "tag": "custom micro",
+            "sig": "ctx.micro.define(name, [w, d, h], m => ...)",
+            "desc": "Author any custom sub-voxel asset (bonsai, Mars rovers, gondolas, chandeliers, signs) and stamp it with continuous rotation & scale.",
+            "code": "const sign = ctx.micro.define(\"neon-sign\", [8, 2, 16], m => { m.box(0,0,0, 7,15,1, neon); });\nctx.micro.place(sign, 60, 22, 48, { scale: 0.3, yawDeg: 90 });"
+          }
         ]
       }
     ];
 
+    const escapeHtml = value => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     const root = document.getElementById('root');
     const q = document.getElementById('q');
     for (const sec of SECTIONS) {
@@ -83,7 +253,7 @@
         const card = document.createElement('article');
         card.className = 'card';
         card.dataset.search = (it.tag + ' ' + it.sig + ' ' + it.desc + ' ' + it.code).toLowerCase();
-        card.innerHTML = `<div><span class="tag">${it.tag}</span></div><div class="sig">${it.sig}</div><p class="desc">${it.desc}</p><pre><code>${it.code.replace(/</g,'&lt;')}</code></pre>`;
+        card.innerHTML = `<div><span class="tag">${escapeHtml(it.tag)}</span></div><div class="sig">${escapeHtml(it.sig)}</div><p class="desc">${escapeHtml(it.desc)}</p><pre><code>${escapeHtml(it.code)}</code></pre>`;
         grid.appendChild(card);
       }
       root.append(h, grid);

@@ -230,7 +230,7 @@ body.headless #hud, body.headless #pins-overlay { display: none; }
 .title-card {
   position: fixed;
   left: 24px;
-  bottom: 24px;
+  top: 68px;
   z-index: 9;
   pointer-events: none;
   padding: 10px 14px;

@@ -94,7 +94,7 @@ node dist/bin/voxel-agentic-genesis.js export bellemont-street html ./exports/be
 
 ## Connecting AI Agents via MCP
 
-Exposes 7 tools: `world_open`, `world_exec`, `world_layer`, `world_scene`, `world_look`, `world_export`, `world_undo`.
+Exposes 8 tools: `world_open`, `world_exec`, `world_exec_batch`, `world_layer`, `world_scene`, `world_look`, `world_export`, `world_undo`.
 
 ### Local `stdio` MCP (Claude Desktop, Codex CLI, Cursor, Antigravity)
 ```jsonc
