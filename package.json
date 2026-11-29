@@ -25,7 +25,10 @@
     "url": "https://github.com/AAPOFoundation/voxel-agentic-genesis.git"
   },
   "files": [
-    "dist",
+    "dist/bin",
+    "dist/examples",
+    "dist/src",
+    "dist/viewer",
     "integrations",
     "README.md",
     "LICENSE",

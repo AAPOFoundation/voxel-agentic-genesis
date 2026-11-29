@@ -124,7 +124,7 @@ Paste `https://<your-tunnel-domain>/mcp` into your MCP Connector settings, and k
 ## Companion Game Engine & 3D Importers (`integrations/`)
 - **Blender 4.x Add-on** ([integrations/blender/voxel_agentic_importer.py](integrations/blender/voxel_agentic_importer.py)): One-click `.glb` import wiring linear `COLOR_0` baked-AO vertex colors, emissive bloom glow, translucent Fresnel water/glass alpha, and crisp flat shading.
 - **Godot 4.x Post-Import Script** ([integrations/godot/voxel_agentic_import.gd](integrations/godot/voxel_agentic_import.gd)): Auto-enables linear vertex albedo, emissive glow energy, alpha transparency, and static trimesh collision on macro chunks.
-- **Interactive SDK Reference** ([docs/sdk.html](docs/sdk.html)): Searchable browser reference covering all 7 MCP tools and v0.2 universal helpers (`archSpan`, `fillWater`, `pitchedRoof`, `sakuraTree`, `oakTree`, `snowPine`, `palmTree`, `toroLantern`, `marketCanopy`).
+- **Interactive SDK Reference** ([docs/sdk.html](docs/sdk.html)): Searchable browser reference covering all 8 MCP tools and the complete `v0.4` Voxel Craft SDK (`dome`, `portal`, `revolve`, `bridge`, `channel`, `plinth`, `catenary`, `archSpan`, `fillWater`, `pitchedRoof`, `scatter`, and 17 micro-presets).
 
 ## License
 [Apache-2.0](LICENSE)

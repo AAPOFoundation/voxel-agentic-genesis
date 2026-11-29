@@ -1,6 +1,21 @@
+import fs from 'node:fs';
 import readline from 'node:readline';
 import { Session } from './session.js';
 import { dispatchTool, SERVER_INSTRUCTIONS, TOOL_DEFINITIONS } from './tools.js';
+
+function loadPackageVersion(): string {
+  for (const rel of ['../../../package.json', '../../package.json']) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), 'utf8')) as { version?: string };
+      if (pkg.version) return pkg.version;
+    } catch {
+      // try next relative location (dist/src/mcp vs src/mcp)
+    }
+  }
+  return '0.4.0';
+}
+
+const SERVER_VERSION = loadPackageVersion();
 
 export interface JsonRpcRequest {
   jsonrpc?: string;
@@ -32,7 +47,7 @@ async function handleSingleRpc(
         result: {
           protocolVersion,
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'voxel-agentic-genesis', version: '0.1.0' },
+          serverInfo: { name: 'voxel-agentic-genesis', version: SERVER_VERSION },
           instructions: SERVER_INSTRUCTIONS
         }
       };
@@ -108,27 +123,37 @@ export async function runMcpStdio(): Promise<void> {
     process.stdout.write(JSON.stringify(msg) + '\n');
   };
 
-  rl.on('line', async line => {
+  let queue: Promise<void> = Promise.resolve();
+  let closing = false;
+
+  rl.on('line', line => {
     const trimmed = line.trim();
     if (!trimmed) return;
-    let payload: unknown;
-    try {
-      payload = JSON.parse(trimmed);
-    } catch {
-      send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Invalid JSON' } });
-      return;
-    }
-    const resp = await handleMcpPayload(session, payload);
-    if (resp) send(resp);
+    queue = queue.then(async () => {
+      let payload: unknown;
+      try {
+        payload = JSON.parse(trimmed);
+      } catch {
+        send({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Invalid JSON' } });
+        return;
+      }
+      const resp = await handleMcpPayload(session, payload);
+      if (resp) send(resp);
+    });
   });
 
-  const cleanup = async () => {
+  const cleanup = async (waitForQueue: boolean) => {
+    if (closing) return;
+    closing = true;
+    if (waitForQueue) {
+      await queue.catch(() => undefined);
+    }
     await session.close();
     process.exit(0);
   };
-  process.on('SIGINT', cleanup);
-  process.on('SIGTERM', cleanup);
-  rl.on('close', cleanup);
+  process.on('SIGINT', () => void cleanup(false));
+  process.on('SIGTERM', () => void cleanup(false));
+  rl.on('close', () => void cleanup(true));
 }
 
 /**
