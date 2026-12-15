@@ -9,6 +9,7 @@ import { exportVox } from '../export/vox.js';
 import type { ExportFormat } from '../export/types.js';
 import { ViewerServer, type McpHttpHandler } from '../server/http.js';
 import { HeadlessCapturer } from '../server/headless.js';
+import { recordWorldVideo, type RecordStyle, type RecordVideoResult } from '../server/recorder.js';
 
 export class Session {
   readonly homeDir: string;
@@ -207,6 +208,33 @@ export class Session {
       ...(result.vertices !== undefined ? { vertices: result.vertices } : {}),
       ...(result.voxels !== undefined ? { voxels: result.voxels } : {})
     };
+  }
+
+  async recordVideo(opts?: {
+    style?: RecordStyle;
+    outPath?: string;
+    width?: number;
+    height?: number;
+    fps?: number;
+    durationSec?: number;
+    dayPreset?: SceneConfig['preset'];
+    overlay?: boolean;
+  }): Promise<RecordVideoResult> {
+    const w = this.requireWorld();
+    const style = opts?.style ?? 'cinema';
+    const targetPath = opts?.outPath
+      ? path.resolve(opts.outPath)
+      : path.join(this.exportsDir, `${w.config.name}-${style}.mp4`);
+    return await recordWorldVideo(w, {
+      style,
+      outPath: targetPath,
+      width: opts?.width,
+      height: opts?.height,
+      fps: opts?.fps,
+      durationSec: opts?.durationSec,
+      dayPreset: opts?.dayPreset,
+      overlay: opts?.overlay
+    });
   }
 
   async capturePng(spec?: CameraSpec): Promise<Buffer> {

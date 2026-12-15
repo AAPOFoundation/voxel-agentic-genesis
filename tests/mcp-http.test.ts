@@ -119,7 +119,7 @@ describe('Streamable HTTP MCP (/mcp) for ChatGPT Desktop & Remote Clients', () =
       });
       expect(notifRes.status).toBe(202);
 
-      // 5. tools/list returns all 7 tools with ChatGPT-friendly annotations
+      // 5. tools/list returns all 9 tools with ChatGPT-friendly annotations
       const listRes = await invokeHttp(server, {
         url: '/mcp',
         method: 'POST',
@@ -131,7 +131,7 @@ describe('Streamable HTTP MCP (/mcp) for ChatGPT Desktop & Remote Clients', () =
         name: string;
         annotations?: { readOnlyHint: boolean };
       }>;
-      expect(tools.length).toBe(8);
+      expect(tools.length).toBe(9);
       const lookTool = tools.find(t => t.name === 'world_look');
       expect(lookTool?.annotations?.readOnlyHint).toBe(true);
 

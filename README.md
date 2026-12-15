@@ -1,8 +1,18 @@
 # Voxel Agentic Genesis
 
-A high-craft, agent-native voxel studio built for multimodal AI agents and human co-creators.
+[![CI](https://github.com/AAPOFoundation/voxel-agentic-genesis/actions/workflows/ci.yml/badge.svg)](https://github.com/AAPOFoundation/voxel-agentic-genesis/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/AAPOFoundation/voxel-agentic-genesis)](https://github.com/AAPOFoundation/voxel-agentic-genesis/releases)
 
-![Kyoto Shirakawa Canal at Twilight — built autonomously by an AI agent via MCP](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/kyoto-canal.png)
+A high-craft, agent-native 3D voxel architectural studio built for multimodal AI agents (**Claude, Codex, Grok, Cursor**) and human co-creators — with real WebGL2 visual self-critique, built-in 3D cinema MP4 recording, and portable `.glb` / `.vox` / `.html` exports.
+
+> **[▶ Orbit 13+ Live Autonomous 3D Worlds in Your Browser (Zero Install)](https://voxelbench.pages.dev/)** · **[★ NEW 10-Floor Kowloon Cutaway](https://voxelbench.pages.dev/v04-arch/kowloon-10f/codex/showcase)** · **[9-Contender Benchmark](https://voxelbench.pages.dev/benchmark)** · **[Interactive SDK Reference](https://voxelbench.pages.dev/sdk)**
+
+![Ten Floors of Kowloon — Open-Front Dollhouse Architectural Section built autonomously over MCP v0.5.0](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/v05-kowloon-10f.png)
+
+![3 Frontier Labs — Claude Fable 5.2 vs. gpt-6-astra (Codex) vs. Grok 4.7 on Fallingwater & Kowloon Sky-Well](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/3-lab-showdown.png)
+
+![Six Iconic Architectural Studies built autonomously via MCP](https://raw.githubusercontent.com/AAPOFoundation/voxel-agentic-genesis/main/docs/images/fable-6-architecture-grid.png)
 
 ## Why This Exists
 Rather than restricting agents to rigid 20-color box stamping and ASCII feedback, `voxel-agentic-genesis` amplifies what frontier agents are best at (**procedural geometry, custom micro-props, and multimodal visual art direction**) while owning the hard infrastructure bare-agent scripts struggle with:
@@ -10,7 +20,7 @@ Rather than restricting agents to rigid 20-color box stamping and ASCII feedback
 - **Sparse `16×16×16` chunked `Uint16` grid** (up to `512×512×256` worlds, up to 65,534 custom materials with `{ rgb, roughness, emissive, opacity, jitter, bevel }`, static architecture with zero unwanted gravity collapse).
 - **Named layers + `CARVE` compositing + deterministic `node:vm` sandbox (`world_exec`)** with a rich **Voxel Craft SDK** (`prim`, `arch`, `flora`, `terrain`, `asset`, `micro`, `light`, `query`) so agents can surgically refine individual layers on Turn 10 without breaking the rest of the world.
 - **3-Tier Multi-Scale GPU-Instanced Voxels (`ctx.micro`)**: hardware `gl.drawArraysInstanced` `0.5×` foliage and `0.25×` architectural filigree props alongside `1.0×` macro architecture, plus **up to 48 warm local point lights** (`ctx.light`).
-- **4-Pass WebGL2 Studio Renderer**: greedy meshing with exact per-vertex voxel AO (with quad diagonal flipping), `3072×3072` 9-tap Poisson PCF soft shadows, **true alpha-blended translucent water/glass pass** with Schlick Fresnel sky reflections, depth-buffer 8-tap cross-scale contact SSAO, `4×4` sub-voxel grain & bevels, twilight/golden-hour sky dome, separable emissive bloom, ACES filmic tone mapping, subtle tilt-shift DOF, and Isometric + Perspective cameras.
+- **5-Pass WebGL2 Studio Renderer**: greedy meshing with exact per-vertex voxel AO (with quad diagonal flipping), `3072×3072` 9-tap Poisson PCF soft shadows, **true alpha-blended translucent water/glass pass** with Schlick Fresnel sky reflections and point-light specular water shimmer, depth-buffer 8-tap cross-scale contact SSAO, `4×4` sub-voxel grain & bevels, twilight/golden-hour sky dome with Mie sun-halo, separable emissive bloom, ACES filmic tone mapping, luminance-guided **FXAA anti-aliasing**, and Isometric + Perspective cameras with **Auto-Orbit Turntable**.
 - **Multimodal `world_look` Vision Loop & Interactive Co-Edit Pins**: returns real WebGL2 PNG renders via MCP `image` content blocks (live SSE offscreen FBO or warm headless system Chrome/Edge), plus **3D DDA click-to-pick** with a 3D selection wireframe, floating numbered pin badges, and **Follow Agent** camera mode so humans can drop coordinate-pinned instructions (`world_look { view: "pins" }`).
 - **Zero-Dependency Production Exporters (`world_export` & CLI)**:
   - **`.glb` (glTF 2.0):** unified macro greedy mesh + deduplicated rotated/scaled micro-voxel instances with baked AO and `voxel_matte`, `voxel_emissive`, and `voxel_translucent` (`BLEND`) PBR materials.
@@ -44,6 +54,12 @@ Every contender below built the exact same 6 flagship worlds + Turn-10 localized
 | 9 | Claude Haiku 4.5 + MCP (`v0.1.0`) | 1.83 | 1.77 | 1.88 | 1.85 | 2.07 | 2.93 | 1.77 | $0.52 | 26 |
 
 *Unlike one-off Bare Three.js webpages, MCP runs cost **2×–5× less** (`$0.23–$0.56/world` on GPT-6.2), preserve deterministic layers + undo + 3D Co-Edit Pins, and export portable `.glb` (Blender/Godot), `.vox`, and offline `.html` assets.*
+
+### What's New in `v0.5.0` (Cinema Engine, Compact `.glb` & Built-In Video Recorder)
+- **Built-In 3D Video Recorder (`world_record` 9th MCP tool + CLI `record`):** Record 24–60fps H.264 `.mp4` videos directly from any world's deterministic layer stack via local `ffmpeg` — supporting **`cinema`** (daylight layer build → live twilight reveal → low-angle push-in), **`timelapse`** (layer build + orbit), **`orbit`** (seamless 360° loop), and **`crane`** (vertical floor-by-floor sweep, including `9:16` vertical aspect).
+- **5-Pass WebGL2 Renderer with FXAA, Water Shimmer & Sun Halo:** Adds luminance-guided **FXAA anti-aliasing** (eliminates stair-stepping & crawl on `0.125×` catenary cables and glass mullions), **point-light specular water shimmer** (lanterns & neon reflect across canals and plunge pools), and warmer horizon **Mie sun-halo scattering**.
+- **~50% Smaller Core glTF 2.0 (`.glb`) Exports:** Switches `src/export/glb.ts` to indexed vertex deduplication, `UNSIGNED_BYTE` normalized `COLOR_0`, and normalized `paletteMap` mesh sharing — cutting real-world `.glb` sizes by **46%–55%** (`positano-cliff` `25.2 MB → 11.8 MB`, `kowloon` `22.7 MB → 10.4 MB`, `fallingwater` `17.4 MB → 8.1 MB`) with zero extensions required.
+- **Auto-Orbit Turntable in Viewer & `.html` Exports:** One-click smooth **Turntable** toggle in the live studio viewer and every standalone `.html` showcase (auto-pauses on drag).
 
 ### What's New in `v0.4.0` (Cross-Lab Behavioral & Filigree Upgrades)
 Driven directly by our Cross-Lab telemetry comparing Anthropic (`Fable 5.2`, `Opus 5.5`, `Sonnet 4.6`) vs. OpenAI (`gpt-6.2-astra`, `gpt-6.2-sol`):
@@ -88,15 +104,31 @@ node dist/bin/voxel-agentic-genesis.js benchmark-street ./renders   # Bellemont 
 node dist/bin/voxel-agentic-genesis.js export bellemont-street glb ./exports/bellemont-street.glb
 node dist/bin/voxel-agentic-genesis.js export bellemont-street vox ./exports/bellemont-street.vox
 node dist/bin/voxel-agentic-genesis.js export bellemont-street html ./exports/bellemont-street.html
+
+# Record 3D cinema / timelapse / seamless 360° orbit / 9:16 crane MP4 videos (requires ffmpeg)
+node dist/bin/voxel-agentic-genesis.js record bellemont-street --style cinema --duration 10 --out ./exports/bellemont-cinema.mp4
+node dist/bin/voxel-agentic-genesis.js record bellemont-street --style orbit --aspect 9:16 --duration 8 --out ./exports/bellemont-loop.mp4
 ```
 
 ---
 
 ## Connecting AI Agents via MCP
 
-Exposes 8 tools: `world_open`, `world_exec`, `world_exec_batch`, `world_layer`, `world_scene`, `world_look`, `world_export`, `world_undo`.
+Exposes **9 tools**: `world_open`, `world_exec`, `world_exec_batch`, `world_layer`, `world_scene`, `world_look`, `world_export`, `world_record`, `world_undo`.
 
-### Local `stdio` MCP (Claude Desktop, Codex CLI, Cursor, Antigravity)
+### 1-Command CLI Registration (Claude Code, Codex CLI, Grok CLI)
+```sh
+# Claude Code
+claude mcp add voxel-agentic-genesis -- node /path/to/voxel-agentic-genesis/dist/bin/voxel-agentic-genesis.js mcp
+
+# OpenAI Codex CLI
+codex mcp add voxel-agentic-genesis -- node /path/to/voxel-agentic-genesis/dist/bin/voxel-agentic-genesis.js mcp
+
+# xAI Grok CLI
+grok mcp add voxel-agentic-genesis -- node /path/to/voxel-agentic-genesis/dist/bin/voxel-agentic-genesis.js mcp
+```
+
+### JSON `stdio` MCP Config (Claude Desktop, Cursor, Antigravity)
 ```jsonc
 {
   "mcpServers": {
@@ -124,7 +156,7 @@ Paste `https://<your-tunnel-domain>/mcp` into your MCP Connector settings, and k
 ## Companion Game Engine & 3D Importers (`integrations/`)
 - **Blender 4.x Add-on** ([integrations/blender/voxel_agentic_importer.py](integrations/blender/voxel_agentic_importer.py)): One-click `.glb` import wiring linear `COLOR_0` baked-AO vertex colors, emissive bloom glow, translucent Fresnel water/glass alpha, and crisp flat shading.
 - **Godot 4.x Post-Import Script** ([integrations/godot/voxel_agentic_import.gd](integrations/godot/voxel_agentic_import.gd)): Auto-enables linear vertex albedo, emissive glow energy, alpha transparency, and static trimesh collision on macro chunks.
-- **Interactive SDK Reference** ([docs/sdk.html](docs/sdk.html)): Searchable browser reference covering all 8 MCP tools and the complete `v0.4` Voxel Craft SDK (`dome`, `portal`, `revolve`, `bridge`, `channel`, `plinth`, `catenary`, `archSpan`, `fillWater`, `pitchedRoof`, `scatter`, and 17 micro-presets).
+- **Interactive SDK Reference** ([docs/sdk.html](docs/sdk.html)): Searchable browser reference covering all 9 MCP tools (`world_record` included) and the complete `v0.5` Voxel Craft SDK (`dome`, `portal`, `revolve`, `bridge`, `channel`, `plinth`, `catenary`, `archSpan`, `fillWater`, `pitchedRoof`, `scatter`, and 17 micro-presets).
 
 ## License
 [Apache-2.0](LICENSE)

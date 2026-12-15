@@ -26,6 +26,7 @@ import {
   BLUR_FS,
   COMPOSITE_FS,
   FULLSCREEN_VS,
+  FXAA_FS,
   MAIN_FS,
   MAIN_VS,
   SHADOW_FS,
@@ -134,6 +135,8 @@ interface RenderTargetBundle {
   colorTex: WebGLTexture;
   emissiveTex: WebGLTexture;
   depthTex: WebGLTexture;
+  postFbo: WebGLFramebuffer;
+  postTex: WebGLTexture;
   bloom: BloomLevel[];
 }
 
@@ -145,6 +148,7 @@ export class VoxelGLRenderer {
   private mainProg: WebGLProgram;
   private blurProg: WebGLProgram;
   private compositeProg: WebGLProgram;
+  private fxaaProg: WebGLProgram;
   private wireframeProg: WebGLProgram;
   private wireVao: WebGLVertexArrayObject;
   private wireVbo: WebGLBuffer;
@@ -194,6 +198,7 @@ export class VoxelGLRenderer {
     this.mainProg = linkProgram(gl, MAIN_VS, MAIN_FS);
     this.blurProg = linkProgram(gl, FULLSCREEN_VS, BLUR_FS);
     this.compositeProg = linkProgram(gl, FULLSCREEN_VS, COMPOSITE_FS);
+    this.fxaaProg = linkProgram(gl, FULLSCREEN_VS, FXAA_FS);
     this.wireframeProg = linkProgram(gl, WIREFRAME_VS, WIREFRAME_FS);
 
     // 12-edge inflated unit cube for 3D selected-voxel highlight box
@@ -270,6 +275,8 @@ export class VoxelGLRenderer {
     gl.deleteTexture(t.colorTex);
     gl.deleteTexture(t.emissiveTex);
     gl.deleteTexture(t.depthTex);
+    gl.deleteFramebuffer(t.postFbo);
+    gl.deleteTexture(t.postTex);
     for (const lv of t.bloom) {
       gl.deleteFramebuffer(lv.fboA);
       gl.deleteFramebuffer(lv.fboB);
@@ -316,8 +323,13 @@ export class VoxelGLRenderer {
       bloom.push({ w: bw, h: bh, fboA, texA, fboB, texB });
     }
 
+    const postTex = this.createColorTex(w, h, gl.RGBA8, true);
+    const postFbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, postFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, postTex, 0);
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    this.targets = { w, h, sceneFbo, colorTex, emissiveTex, depthTex, bloom };
+    this.targets = { w, h, sceneFbo, colorTex, emissiveTex, depthTex, postFbo, postTex, bloom };
     return this.targets;
   }
 
@@ -578,6 +590,11 @@ export class VoxelGLRenderer {
     this.rebuildMicroBatches(delta.microAssets ?? [], delta.microInstances ?? []);
   }
 
+  /** Update lighting/atmosphere scene config without re-meshing chunk geometry. */
+  updateScene(scene: SceneConfig): void {
+    this.scene = scene;
+  }
+
   /** Apply an agent/preset CameraSpec to the interactive viewport camera (for Follow Agent mode). */
   applyCameraSpec(spec?: CameraSpec): void {
     if (!this.scene) return;
@@ -787,8 +804,8 @@ export class VoxelGLRenderer {
       blurSrc = lv.texB;
     }
 
-    // --- Pass 4: Composite + Cross-Scale Depth SSAO + DOF + Sky + ACES ---
-    gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
+    // --- Pass 4: Composite + Cross-Scale Depth SSAO + DOF + Sky + ACES -> postFbo ---
+    gl.bindFramebuffer(gl.FRAMEBUFFER, tgt.postFbo);
     gl.viewport(0, 0, width, height);
     gl.useProgram(this.compositeProg);
     const cu = (name: string) => gl.getUniformLocation(this.compositeProg, name);
@@ -821,6 +838,16 @@ export class VoxelGLRenderer {
     gl.uniform3f(cu('uSkyHorizon'), this.scene.skyHorizon[0] / 255, this.scene.skyHorizon[1] / 255, this.scene.skyHorizon[2] / 255);
     gl.uniform1f(cu('uUseSkyDome'), this.scene.useSkyDome ? 1 : 0);
 
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // --- Pass 5: Luminance-Guided FXAA Anti-Aliasing -> outFbo ---
+    gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
+    gl.viewport(0, 0, width, height);
+    gl.useProgram(this.fxaaProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tgt.postTex);
+    gl.uniform1i(gl.getUniformLocation(this.fxaaProg, 'uTex'), 0);
+    gl.uniform2f(gl.getUniformLocation(this.fxaaProg, 'uInvRes'), 1 / width, 1 / height);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
 
@@ -907,6 +934,7 @@ export class VoxelGLRenderer {
     gl.deleteProgram(this.mainProg);
     gl.deleteProgram(this.blurProg);
     gl.deleteProgram(this.compositeProg);
+    gl.deleteProgram(this.fxaaProg);
     gl.deleteProgram(this.wireframeProg);
   }
 }

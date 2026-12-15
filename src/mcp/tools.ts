@@ -4,7 +4,7 @@ import type { Session } from './session.js';
 import type { World } from '../core/world.js';
 
 export const SERVER_INSTRUCTIONS = [
-  'voxel-agentic-genesis v0.4: layered procedural voxel studio. Axes: x right, y UP, z forward. World size is [w(x), d(z), h(y)].',
+  'voxel-agentic-genesis v0.5: layered procedural voxel studio. Axes: x right, y UP, z forward. World size is [w(x), d(z), h(y)].',
   'SCALE CONTRACT: 1 voxel ≈ 0.3 m (storey=8, door=3x6, lamp post=10). Use macro voxels for mass (terrain, walls, roofs, water) and ctx.micro (scale 0.125–0.5) for EVERY thin, curved, or repeated detail (0.5x foliage, 0.25x props/boats/vehicles, 0.125x cables/mullions/catenary string lights) — a finished diorama typically has 40+ micro-instances.',
   'LAYER CONTRACT: (1) Layers composite in ascending order; ctx.query sees only layers BELOW the current layer. Put terrain, hero structures, foliage, and props in separate layers (or use world_exec_batch to build multiple layers in one turn!). Use append:true in world_exec to patch an existing layer cleanly without rewriting it. (2) Never hardcode y: ground objects at ctx.query.groundY(x,z)+1, ctx.scatter(...), or ctx.micro.place(name, x, "ground", z, ...). (3) ctx.shared persists across layers for sharing canal splines, building footprints, and window anchors. (4) Materials are global; Math.random is seeded to ctx.rng. (5) console.log() and `return {...}` are echoed in world_exec; errors report exact line:col + source snippet.',
   'PLINTHS, CURVES & FILIGREE: Use ctx.terrain.plinth({ shape:"rounded"|"organic" }) for sculpted diorama islands instead of raw square slabs, ctx.prim.dome for hollow geodesic shells, ctx.prim.portal for round/gothic openings, ctx.arch.bridge for arbitrary-direction arched bridges, ctx.terrain.channel for non-leaking canals, and ctx.micro.catenary for 0.125x drooping string lights.',
@@ -383,6 +383,32 @@ export const TOOL_DEFINITIONS = [
     }
   },
   {
+    name: 'world_record',
+    description:
+      'Record a 3D WebGL2 MP4 video directly from the active world (requires local ffmpeg). Supports "cinema" (daylight layer build -> live twilight reveal -> dramatic push-in), "timelapse" (layer build + orbit), "orbit" (seamless 360-degree loop), and "crane" (vertical floor-by-floor sweep, great for 9:16 towers).',
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false
+    },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        style: { type: 'string', enum: ['cinema', 'timelapse', 'orbit', 'crane'], default: 'cinema' },
+        aspect: { type: 'string', enum: ['16:9', '9:16'], default: '16:9' },
+        width: { type: 'integer', minimum: 256, maximum: 1920 },
+        height: { type: 'integer', minimum: 256, maximum: 1920 },
+        fps: { type: 'integer', minimum: 12, maximum: 60, default: 24 },
+        durationSec: { type: 'number', minimum: 2, maximum: 30, default: 8 },
+        dayPreset: { type: 'string', enum: ['cycladic-noon', 'mediterranean-gold', 'golden-hour', 'dusk', 'twilight', 'overcast'] },
+        overlay: { type: 'boolean', default: false, description: 'Stamp a minimal top-left layer progress pill.' },
+        path: { type: 'string', description: 'Optional output .mp4 path. Defaults to ~/.voxel-agentic-genesis/exports/<name>-<style>.mp4.' }
+      },
+      additionalProperties: false
+    }
+  },
+  {
     name: 'world_undo',
     description: 'Undo the last 1 to 20 build/layer/scene revisions cleanly.',
     annotations: {
@@ -575,6 +601,25 @@ export async function dispatchTool(
       const fmt = args.format === 'vox' ? 'vox' : args.format === 'html' ? 'html' : 'glb';
       const outPath = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : undefined;
       const res = session.exportWorld(fmt, outPath);
+      return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
+    }
+
+    if (name === 'world_record') {
+      const style =
+        args.style === 'timelapse' || args.style === 'orbit' || args.style === 'crane' ? args.style : 'cinema';
+      const isVertical = args.aspect === '9:16';
+      const width = args.width !== undefined ? Number(args.width) : isVertical ? 720 : 1280;
+      const height = args.height !== undefined ? Number(args.height) : isVertical ? 1280 : 720;
+      const res = await session.recordVideo({
+        style,
+        width,
+        height,
+        fps: args.fps !== undefined ? Number(args.fps) : 24,
+        durationSec: args.durationSec !== undefined ? Number(args.durationSec) : style === 'cinema' ? 10 : 8,
+        dayPreset: args.dayPreset as SceneConfig['preset'] | undefined,
+        overlay: Boolean(args.overlay),
+        outPath: typeof args.path === 'string' && args.path.trim() ? args.path.trim() : undefined
+      });
       return { content: [{ type: 'text', text: JSON.stringify(res, null, 2) }] };
     }
 

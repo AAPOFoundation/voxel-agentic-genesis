@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Voxel Agentic Genesis v0.4.0 — SDK & MCP Reference</title>
+  <title>Voxel Agentic Genesis v0.5.0 — SDK & MCP Reference</title>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; background: #0b0f17; color: #f3f4f6; line-height: 1.55; }
@@ -27,11 +27,12 @@
 </head>
 <body>
   <header>
-    <h1>Voxel Agentic Genesis <span style="color:#f59e0b">v0.4.0</span> — SDK &amp; MCP Reference</h1>
-    <p class="sub">Searchable reference for all 8 MCP tools, sandboxed <code>ctx</code> procedural voxel SDK (1× / 0.5× / 0.25× / 0.125× voxels, glass and water, shared state, local point lights), and Blender/Godot importers.</p>
+    <h1>Voxel Agentic Genesis <span style="color:#f59e0b">v0.5.0</span> — SDK &amp; MCP Reference</h1>
+    <p class="sub">Searchable reference for all 9 MCP tools (including built-in 3D MP4 cinema recording), sandboxed <code>ctx</code> procedural voxel SDK (1× / 0.5× / 0.25× / 0.125× voxels, glass and shimmering water, shared state, local point lights), FXAA viewer with Auto-Orbit Turntable, indexed compact GLB exports, and Blender/Godot importers.</p>
     <div class="toolbar">
-      <input id="q" aria-label="Search the SDK and MCP reference" class="search" type="search" placeholder="Filter tools & SDK methods (e.g. catenary, dome, append, LOW_MOOD_CONTRAST)…" />
-      <a class="btn primary" href="https://github.com/AAPOFoundation/voxel-agentic-genesis" target="_blank">GitHub Repo</a>
+      <input id="q" aria-label="Search the SDK and MCP reference" class="search" type="search" placeholder="Filter tools & SDK methods (e.g. world_record, catenary, dome, append, LOW_MOOD_CONTRAST)…" />
+      <a class="btn primary" href="https://voxelbench.pages.dev/" target="_blank">Live 3D Gallery</a>
+      <a class="btn" href="https://github.com/AAPOFoundation/voxel-agentic-genesis" target="_blank">GitHub Repo</a>
       <a class="btn" href="../integrations/blender/voxel_agentic_importer.py">Blender 4.x Add-on</a>
       <a class="btn" href="../integrations/godot/voxel_agentic_import.gd">Godot 4.x Importer</a>
     </div>
@@ -79,10 +80,16 @@
             "code": "{ \"views\": [\"hero\",\"top\"], \"fit\": \"contain\", \"fov\": 34, \"width\": 1280, \"height\": 720 }"
           },
           {
-            "tag": "mcp",
+            "tag": "mcp v0.5",
             "sig": "world_export({ format: \"glb\"|\"vox\"|\"html\", path? })",
-            "desc": "Export GLB with macro geometry, deduplicated micro assets, translucent VEC4 opacity and per-material emissive strength; VOX volume; or a self-contained interactive HTML viewer. Default path: ~/.voxel-agentic-genesis/exports/<name>.<format>. HTML retains the saved camera and title card.",
+            "desc": "Export compact indexed glTF 2.0 (.glb, ~50% smaller with deduplicated vertices, normalized UNSIGNED_BYTE VEC4 COLOR_0, and deduplicated micro assets); MagicaVoxel .vox; or a self-contained WebGL2 HTML viewer with FXAA, water shimmer, sun-halo, saved camera, title card, and Auto-Orbit Turntable button. Default path: ~/.voxel-agentic-genesis/exports/<name>.<format>.",
             "code": "{ \"format\": \"html\", \"path\": \"./showcase.html\" }"
+          },
+          {
+            "tag": "mcp v0.5",
+            "sig": "world_record({ style?, aspect?, width?, height?, fps?, durationSec?, buildPreset?, finalPreset?, path?, overlay? })",
+            "desc": "Render a native 3D MP4 directly from the live WebGL2 engine via ffmpeg. Styles: cinema (layer-by-layer daylight build → live twilight lighting reveal → low-angle dramatic push-in), timelapse (smooth orbit while layers assemble), orbit (seamless 360° turntable loop), crane (vertical floor-by-floor cutaway sweep). Supports 16:9 and 9:16 vertical mobile formats.",
+            "code": "{ \"style\": \"cinema\", \"aspect\": \"16:9\", \"fps\": 24, \"durationSec\": 12, \"buildPreset\": \"golden-hour\", \"path\": \"./cinema.mp4\" }"
           },
           {
             "tag": "mcp",

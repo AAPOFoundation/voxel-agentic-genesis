@@ -1,4 +1,4 @@
-import type { CameraSpec, LightingPresetName, PinNote, WorldWireDelta, WorldWireState } from '../src/core/types.js';
+import type { CameraSpec, LightingPresetName, PinNote, SceneConfig, WorldWireDelta, WorldWireState } from '../src/core/types.js';
 import { createSceneConfig } from '../src/core/presets.js';
 import { resolveCameraSpec } from './gl/camera.js';
 import { pickVoxel, type PickHit } from './gl/pick.js';
@@ -11,6 +11,7 @@ declare global {
     __VAG_READY__?: boolean;
     __VAG_REV__?: number;
     __VAG_LOAD__?: (state: WorldWireState) => void;
+    __VAG_SET_SCENE__?: (scene: SceneConfig) => void;
     __VAG_CAPTURE__?: (spec?: CameraSpec) => string;
   }
 }
@@ -25,6 +26,7 @@ const worldNameEl = document.getElementById('world-name')!;
 const worldStatsEl = document.getElementById('world-stats')!;
 const presetSelect = document.getElementById('preset-select') as HTMLSelectElement;
 const projBtn = document.getElementById('proj-btn') as HTMLButtonElement;
+const turntableBtn = document.getElementById('turntable-btn') as HTMLButtonElement | null;
 const followBtn = document.getElementById('follow-btn') as HTMLButtonElement;
 const resetBtn = document.getElementById('reset-btn') as HTMLButtonElement;
 const exportGlbBtn = document.getElementById('export-glb-btn') as HTMLButtonElement;
@@ -45,6 +47,8 @@ let currentState: WorldWireState | null = null;
 let selectedHit: PickHit | null = null;
 let activePins: PinNote[] = [];
 let followAgent = true;
+let turntable = false;
+let lastFrameTs = 0;
 let needsRedraw = true;
 
 function resize(): void {
@@ -112,6 +116,11 @@ async function fetchState(resetCamera = false): Promise<void> {
 window.__VAG_LOAD__ = (state: WorldWireState) => {
   applyState(state, true);
   renderer.render();
+};
+window.__VAG_SET_SCENE__ = (scene: SceneConfig) => {
+  if (!currentState) return;
+  currentState = { ...currentState, scene };
+  renderer.updateScene(scene);
 };
 window.__VAG_CAPTURE__ = (spec?: CameraSpec) => {
   if (!currentState) throw new Error('No world loaded in viewer.');
@@ -227,6 +236,11 @@ async function fetchPins(): Promise<void> {
 }
 
 canvas.addEventListener('pointerdown', e => {
+  if (turntable) {
+    turntable = false;
+    turntableBtn?.classList.remove('active');
+    if (turntableBtn) turntableBtn.textContent = 'Turntable';
+  }
   dragging = true;
   panning = e.button === 2 || e.shiftKey;
   downX = e.clientX;
@@ -430,7 +444,21 @@ if (isStaticExport && window.__VAG_STATIC_STATE__) {
   };
 }
 
-function frame(): void {
+turntableBtn?.addEventListener('click', () => {
+  turntable = !turntable;
+  turntableBtn.classList.toggle('active', turntable);
+  turntableBtn.textContent = turntable ? 'Turntable: On' : 'Turntable';
+  lastFrameTs = performance.now();
+  needsRedraw = true;
+});
+
+function frame(ts: number): void {
+  if (turntable && !dragging && !isHeadless && currentState) {
+    const dt = lastFrameTs > 0 ? Math.min(0.1, (ts - lastFrameTs) / 1000) : 0;
+    renderer.camera.yaw += dt * 0.24;
+    needsRedraw = true;
+  }
+  lastFrameTs = ts;
   if (needsRedraw && currentState) {
     renderer.render();
     updatePinOverlayPositions();

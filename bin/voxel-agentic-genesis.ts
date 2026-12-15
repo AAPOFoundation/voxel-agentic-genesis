@@ -287,8 +287,49 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (cmd === 'record') {
+    const worldName = rest[0] && !rest[0].startsWith('--') ? rest[0] : 'bellemont-street';
+    const flag = (k: string): string | undefined => {
+      const idx = rest.indexOf(k);
+      return idx >= 0 && rest[idx + 1] && !rest[idx + 1].startsWith('--') ? rest[idx + 1] : undefined;
+    };
+    const styleRaw = flag('--style') ?? 'cinema';
+    const style =
+      styleRaw === 'timelapse' || styleRaw === 'orbit' || styleRaw === 'crane' ? styleRaw : 'cinema';
+    const aspect = flag('--aspect') === '9:16' ? '9:16' : '16:9';
+    const width = flag('--width') ? Number(flag('--width')) : aspect === '9:16' ? 720 : 1280;
+    const height = flag('--height') ? Number(flag('--height')) : aspect === '9:16' ? 1280 : 720;
+    const fps = flag('--fps') ? Number(flag('--fps')) : 24;
+    const durationSec = flag('--duration') ? Number(flag('--duration')) : style === 'cinema' ? 10 : 8;
+    const outPath = flag('--out') ? path.resolve(flag('--out')!) : undefined;
+    const overlay = rest.includes('--overlay');
+
+    const session = new Session({ port: 0 });
+    try {
+      const existing = session.listWorlds();
+      if (existing.includes(worldName)) {
+        await session.openWorld({ name: worldName });
+      } else if (worldName === 'santorini-villa') {
+        await buildSantoriniVilla(session);
+      } else if (worldName === 'mediterranean-town') {
+        await buildMediterraneanTown(session);
+      } else if (worldName === 'bellemont-street') {
+        await buildBellemontStreet(session);
+      } else {
+        throw new Error(
+          `Unknown world "${worldName}". Saved worlds: ${existing.join(', ') || 'none'}. Built-in benchmarks: santorini-villa, bellemont-street, mediterranean-town.`
+        );
+      }
+      const res = await session.recordVideo({ style, width, height, fps, durationSec, overlay, outPath });
+      console.log(JSON.stringify({ ok: true, world: worldName, ...res }));
+    } finally {
+      await session.close();
+    }
+    return;
+  }
+
   console.log(
-    'Usage: voxel-agentic-genesis <mcp | mcp-http [--port 4848] [--token secret] [--world name] | serve [--port 4848] [--world name] | export <world> <glb|vox|html> [outPath] | benchmark | benchmark-town | benchmark-street>'
+    'Usage: voxel-agentic-genesis <mcp | mcp-http [--port 4848] [--token secret] [--world name] | serve [--port 4848] [--world name] | export <world> <glb|vox|html> [outPath] | record <world> [--style cinema|timelapse|orbit|crane] [--aspect 16:9|9:16] [--duration 10] [--fps 24] [--overlay] [--out path.mp4] | benchmark | benchmark-town | benchmark-street>'
   );
 }
 

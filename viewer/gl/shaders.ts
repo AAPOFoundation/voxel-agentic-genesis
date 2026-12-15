@@ -216,9 +216,10 @@ void main() {
 
   bool isWater = translucent && !isGlass && N.y > 0.5;
   if (isWater) {
-    float w1 = sin(vWorldPos.x * 0.35 + vWorldPos.z * 0.24) * 0.04;
-    float w2 = cos(vWorldPos.x * 0.20 - vWorldPos.z * 0.48) * 0.03;
-    N = normalize(vec3(w1, 1.0, w2));
+    float w1 = sin(vWorldPos.x * 0.35 + vWorldPos.z * 0.24) * 0.045;
+    float w2 = cos(vWorldPos.x * 0.20 - vWorldPos.z * 0.48) * 0.032;
+    float w3 = sin((vWorldPos.x + vWorldPos.z) * 0.72) * 0.018;
+    N = normalize(vec3(w1 + w3, 1.0, w2 - w3 * 0.8));
   }
 
   float ndotl = max(dot(N, L), 0.0);
@@ -237,8 +238,9 @@ void main() {
   vec3 ambientLight = (mix(groundLinear, skyLinear, hemi) * uAmbientIntensity * faceShade + bounceLight) * aoAmbient;
   vec3 directLight = sunLinear * uSunIntensity * ndotl * shadow * aoDirect;
 
-  // Warm local point lights
+  // Warm local point lights (+ specular water shimmer from nearby lanterns & neon!)
   vec3 pointLightAccum = vec3(0.0);
+  vec3 waterPointSpec = vec3(0.0);
   for (int i = 0; i < 48; i++) {
     if (i >= uLightCount) break;
     vec3 lPos = uLightPosRad[i].xyz;
@@ -251,16 +253,22 @@ void main() {
       win *= win;
       float s = 0.4 * lRad;
       float att = win / (1.0 + (dist * dist) / max(0.01, s * s));
-      float wrapDiff = clamp(dot(N, toL / max(0.001, dist)) * 0.72 + 0.28, 0.0, 1.0);
+      vec3 lDir = toL / max(0.001, dist);
+      float wrapDiff = clamp(dot(N, lDir) * 0.72 + 0.28, 0.0, 1.0);
       vec3 lCol = pow(uLightColInt[i].rgb, vec3(2.2));
-      pointLightAccum += lCol * uLightColInt[i].w * att * wrapDiff;
+      float lInt = uLightColInt[i].w;
+      pointLightAccum += lCol * lInt * att * wrapDiff;
+      if (isWater) {
+        vec3 lH = normalize(lDir + V);
+        waterPointSpec += lCol * lInt * att * pow(max(dot(N, lH), 0.0), 64.0) * 1.35;
+      }
     }
   }
 
   vec3 H = normalize(L + V);
   float specPower = isWater ? 96.0 : (isGlass ? 80.0 : mix(56.0, 6.0, roughness));
-  float specStrength = isWater ? 1.15 : (isGlass ? 0.55 : (1.0 - roughness) * 0.26);
-  vec3 specLight = sunLinear * pow(max(dot(N, H), 0.0), specPower) * specStrength * shadow * ndotl;
+  float specStrength = isWater ? 1.20 : (isGlass ? 0.55 : (1.0 - roughness) * 0.26);
+  vec3 specLight = sunLinear * pow(max(dot(N, H), 0.0), specPower) * specStrength * shadow * ndotl + waterPointSpec;
 
   vec3 diffuse = albedo * (ambientLight + directLight + pointLightAccum * aoAmbient);
   if (isGlass) diffuse *= 0.30;
@@ -486,7 +494,8 @@ void main() {
       vec3 sky = mix(horLin, topLin, pow(elev, 0.62));
 
       float sunDot = max(dot(rayDir, normalize(uSunDir)), 0.0);
-      sky += sunLin * (pow(sunDot, 10.0) * 0.34 + pow(sunDot, 120.0) * 1.0);
+      float horGlow = pow(1.0 - clamp(abs(rayDir.y), 0.0, 1.0), 4.0) * (0.25 + 0.75 * pow(sunDot, 2.0));
+      sky += sunLin * (pow(sunDot, 5.0) * 0.14 + pow(sunDot, 12.0) * 0.34 + pow(sunDot, 120.0) * 1.05 + horGlow * 0.10);
 
       // Subtle atmospheric distant horizon ridge silhouette for depth framing
       float az = atan(rayDir.z, rayDir.x);
@@ -522,6 +531,53 @@ void main() {
     finalRgb *= clamp(vig, 0.85, 1.0);
   }
 
-  oColor = vec4(finalRgb, 1.0);
+  float luma = dot(finalRgb, vec3(0.299, 0.587, 0.114));
+  oColor = vec4(finalRgb, luma);
+}
+`;
+
+export const FXAA_FS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2 uInvRes;
+out vec4 oColor;
+
+// Fast luminance-guided FXAA post-pass: eliminates aliasing & shimmer on 0.125x cables and glass mullions
+void main() {
+  vec4 cM  = texture(uTex, vUv);
+  float lM  = cM.a;
+  float lNW = texture(uTex, vUv + vec2(-1.0, -1.0) * uInvRes).a;
+  float lNE = texture(uTex, vUv + vec2( 1.0, -1.0) * uInvRes).a;
+  float lSW = texture(uTex, vUv + vec2(-1.0,  1.0) * uInvRes).a;
+  float lSE = texture(uTex, vUv + vec2( 1.0,  1.0) * uInvRes).a;
+
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  float range = lMax - lMin;
+  if (range < max(0.0312, lMax * 0.125)) {
+    oColor = vec4(cM.rgb, 1.0);
+    return;
+  }
+
+  vec2 dir;
+  dir.x = -((lNW + lNE) - (lSW + lSE));
+  dir.y =  ((lNW + lSW) - (lNE + lSE));
+
+  float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+  float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+  dir = clamp(dir * rcpDirMin, vec2(-8.0), vec2(8.0)) * uInvRes;
+
+  vec3 rgbA = 0.5 * (
+    texture(uTex, vUv + dir * (1.0 / 3.0 - 0.5)).rgb +
+    texture(uTex, vUv + dir * (2.0 / 3.0 - 0.5)).rgb
+  );
+  vec3 rgbB = rgbA * 0.5 + 0.25 * (
+    texture(uTex, vUv + dir * -0.5).rgb +
+    texture(uTex, vUv + dir *  0.5).rgb
+  );
+  float lB = dot(rgbB, vec3(0.299, 0.587, 0.114));
+  vec3 outRgb = (lB < lMin || lB > lMax) ? rgbA : rgbB;
+  oColor = vec4(outRgb, 1.0);
 }
 `;

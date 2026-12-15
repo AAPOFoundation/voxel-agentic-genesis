@@ -9,6 +9,10 @@ function srgbToLinear(c: number): number {
   return Math.pow(Math.max(0, Math.min(1, c / 255)), 2.2);
 }
 
+function clampByte(v: number): number {
+  return Math.max(0, Math.min(255, Math.round(v * 255)));
+}
+
 function voxelHash(x: number, y: number, z: number): number {
   let h = (Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(z | 0, 2147483647)) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
@@ -35,11 +39,73 @@ function eulerToQuat(yawDeg: number, pitchDeg = 0, rollDeg = 0): [number, number
 interface MeshPrimitiveBuffers {
   positions: Float32Array;
   normals: Float32Array;
-  colors: Float32Array;
-  colorComponents: 3 | 4;
+  colors: Uint8Array;
+  indices: Uint16Array | Uint32Array;
+  indexComponentType: 5123 | 5125;
   min: [number, number, number];
   max: [number, number, number];
   vertexCount: number;
+  indexCount: number;
+}
+
+class IndexedBucket {
+  pos: number[] = [];
+  norm: number[] = [];
+  col: number[] = [];
+  indices: number[] = [];
+  private dedup = new Map<string, number>();
+
+  pushVertex(
+    x: number,
+    y: number,
+    z: number,
+    faceIdx: number,
+    nx: number,
+    ny: number,
+    nz: number,
+    r8: number,
+    g8: number,
+    b8: number,
+    a8: number
+  ): void {
+    const key = `${x},${y},${z},${faceIdx},${r8},${g8},${b8},${a8}`;
+    let idx = this.dedup.get(key);
+    if (idx === undefined) {
+      idx = this.pos.length / 3;
+      this.dedup.set(key, idx);
+      this.pos.push(x, y, z);
+      this.norm.push(nx, ny, nz);
+      this.col.push(r8, g8, b8, a8);
+    }
+    this.indices.push(idx);
+  }
+
+  finalize(): MeshPrimitiveBuffers | null {
+    if (this.indices.length === 0) return null;
+    const min: [number, number, number] = [Infinity, Infinity, Infinity];
+    const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < this.pos.length; i += 3) {
+      if (this.pos[i] < min[0]) min[0] = this.pos[i];
+      if (this.pos[i + 1] < min[1]) min[1] = this.pos[i + 1];
+      if (this.pos[i + 2] < min[2]) min[2] = this.pos[i + 2];
+      if (this.pos[i] > max[0]) max[0] = this.pos[i];
+      if (this.pos[i + 1] > max[1]) max[1] = this.pos[i + 1];
+      if (this.pos[i + 2] > max[2]) max[2] = this.pos[i + 2];
+    }
+    const vertexCount = this.pos.length / 3;
+    const useUint16 = vertexCount <= 65535;
+    return {
+      positions: new Float32Array(this.pos),
+      normals: new Float32Array(this.norm),
+      colors: new Uint8Array(this.col),
+      indices: useUint16 ? new Uint16Array(this.indices) : new Uint32Array(this.indices),
+      indexComponentType: useUint16 ? 5123 : 5125,
+      min,
+      max,
+      vertexCount,
+      indexCount: this.indices.length
+    };
+  }
 }
 
 function splitAndBakeVertices(
@@ -52,15 +118,9 @@ function splitAndBakeVertices(
   emissiveByMat: Map<number, MeshPrimitiveBuffers>;
   translucent: MeshPrimitiveBuffers | null;
 } {
-  const mattePos: number[] = [];
-  const matteNorm: number[] = [];
-  const matteCol: number[] = [];
-
-  const emitBuckets = new Map<number, { pos: number[]; norm: number[]; col: number[] }>();
-
-  const transPos: number[] = [];
-  const transNorm: number[] = [];
-  const transCol: number[] = [];
+  const matteBucket = new IndexedBucket();
+  const emitBuckets = new Map<number, IndexedBucket>();
+  const transBucket = new IndexedBucket();
 
   const [px, py, pz] = pivotOffset;
 
@@ -90,70 +150,43 @@ function splitAndBakeVertices(
       const isTranslucent = (mat?.opacity ?? 1) < 0.99;
       const isEmissive = !isTranslucent && (mat?.emissive ?? 0) > 0.05;
       const scaleCol = isEmissive || isTranslucent ? 1.0 : aoMul * (1.0 + jitter);
-      const cr = Math.max(0, Math.min(1, rLin * scaleCol));
-      const cg = Math.max(0, Math.min(1, gLin * scaleCol));
-      const cb = Math.max(0, Math.min(1, bLin * scaleCol));
+      const r8 = clampByte(rLin * scaleCol);
+      const g8 = clampByte(gLin * scaleCol);
+      const b8 = clampByte(bLin * scaleCol);
 
       if (isEmissive) {
         let bkt = emitBuckets.get(matId);
         if (!bkt) {
-          bkt = { pos: [], norm: [], col: [] };
+          bkt = new IndexedBucket();
           emitBuckets.set(matId, bkt);
         }
-        bkt.pos.push(x - px, y - py, z - pz);
-        bkt.norm.push(n[0], n[1], n[2]);
-        bkt.col.push(cr, cg, cb);
+        bkt.pushVertex(x - px, y - py, z - pz, faceIdx, n[0], n[1], n[2], r8, g8, b8, 255);
       } else if (isTranslucent) {
-        transPos.push(x - px, y - py, z - pz);
-        transNorm.push(n[0], n[1], n[2]);
-        transCol.push(cr, cg, cb, Math.max(0.04, Math.min(1, mat?.opacity ?? 0.6)));
+        const a8 = clampByte(Math.max(0.04, Math.min(1, mat?.opacity ?? 0.6)));
+        transBucket.pushVertex(x - px, y - py, z - pz, faceIdx, n[0], n[1], n[2], r8, g8, b8, a8);
       } else {
-        mattePos.push(x - px, y - py, z - pz);
-        matteNorm.push(n[0], n[1], n[2]);
-        matteCol.push(cr, cg, cb);
+        matteBucket.pushVertex(x - px, y - py, z - pz, faceIdx, n[0], n[1], n[2], r8, g8, b8, 255);
       }
     }
   }
 
-  const finalize = (pos: number[], norm: number[], col: number[], colorComponents: 3 | 4): MeshPrimitiveBuffers | null => {
-    if (pos.length === 0) return null;
-    const min: [number, number, number] = [Infinity, Infinity, Infinity];
-    const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < pos.length; i += 3) {
-      if (pos[i] < min[0]) min[0] = pos[i];
-      if (pos[i + 1] < min[1]) min[1] = pos[i + 1];
-      if (pos[i + 2] < min[2]) min[2] = pos[i + 2];
-      if (pos[i] > max[0]) max[0] = pos[i];
-      if (pos[i + 1] > max[1]) max[1] = pos[i + 1];
-      if (pos[i + 2] > max[2]) max[2] = pos[i + 2];
-    }
-    return {
-      positions: new Float32Array(pos),
-      normals: new Float32Array(norm),
-      colors: new Float32Array(col),
-      colorComponents,
-      min,
-      max,
-      vertexCount: pos.length / 3
-    };
-  };
-
   const emissiveByMat = new Map<number, MeshPrimitiveBuffers>();
   for (const [mId, bkt] of emitBuckets) {
-    const fin = finalize(bkt.pos, bkt.norm, bkt.col, 3);
+    const fin = bkt.finalize();
     if (fin) emissiveByMat.set(mId, fin);
   }
 
   return {
-    matte: finalize(mattePos, matteNorm, matteCol, 3),
+    matte: matteBucket.finalize(),
     emissiveByMat,
-    translucent: finalize(transPos, transNorm, transCol, 4)
+    translucent: transBucket.finalize()
   };
 }
 
 /**
  * Export a complete World (macro greedy-meshed chunks + deduplicated rotated micro-voxel instances
- * with baked per-vertex voxel AO & emissive materials) as a valid glTF 2.0 binary `.glb` buffer.
+ * with indexed vertices, compact normalized UNSIGNED_BYTE COLOR_0, baked AO & emissive materials)
+ * as a valid core glTF 2.0 binary `.glb` buffer.
  */
 export function exportGlb(world: World): ExportResult {
   const matList = world.materials.list();
@@ -167,7 +200,7 @@ export function exportGlb(world: World): ExportResult {
   const meshes: Record<string, unknown>[] = [];
   const nodes: Record<string, unknown>[] = [];
 
-  const appendBin = (typed: Float32Array, target = 34962): number => {
+  const appendBin = (typed: ArrayBufferView, target: 34962 | 34963 = 34962): number => {
     const raw = new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength);
     // Pad start to 4-byte alignment
     const pad = (4 - (binLength % 4)) % 4;
@@ -184,7 +217,7 @@ export function exportGlb(world: World): ExportResult {
   };
 
   const addPrimitive = (buf: MeshPrimitiveBuffers, materialIdx: number): Record<string, unknown> => {
-    const posBv = appendBin(buf.positions);
+    const posBv = appendBin(buf.positions, 34962);
     const posAcc = accessors.length;
     accessors.push({
       bufferView: posBv,
@@ -195,26 +228,37 @@ export function exportGlb(world: World): ExportResult {
       max: buf.max
     });
 
-    const normBv = appendBin(buf.normals);
+    const normBv = appendBin(buf.normals, 34962);
     const normAcc = accessors.length;
     accessors.push({
       bufferView: normBv,
-      componentType: 5126,
+      componentType: 5126, // FLOAT
       count: buf.vertexCount,
       type: 'VEC3'
     });
 
-    const colBv = appendBin(buf.colors);
+    const colBv = appendBin(buf.colors, 34962);
     const colAcc = accessors.length;
     accessors.push({
       bufferView: colBv,
-      componentType: 5126,
+      componentType: 5121, // UNSIGNED_BYTE
+      normalized: true,
       count: buf.vertexCount,
-      type: buf.colorComponents === 4 ? 'VEC4' : 'VEC3'
+      type: 'VEC4'
+    });
+
+    const idxBv = appendBin(buf.indices, 34963);
+    const idxAcc = accessors.length;
+    accessors.push({
+      bufferView: idxBv,
+      componentType: buf.indexComponentType,
+      count: buf.indexCount,
+      type: 'SCALAR'
     });
 
     return {
       attributes: { POSITION: posAcc, NORMAL: normAcc, COLOR_0: colAcc },
+      indices: idxAcc,
       material: materialIdx,
       mode: 4 // TRIANGLES
     };
@@ -299,7 +343,18 @@ export function exportGlb(world: World): ExportResult {
   // 2. Deduplicated Rotated Multi-Scale Micro-Voxel Instances
   const { microAssets, microInstances } = collectLayerExtras(world.layers);
   const assetByName = new Map<string, MicroAssetDef>();
-  for (const a of microAssets) assetByName.set(a.name, a);
+  const assetUsedMats = new Map<string, Set<number>>();
+  for (const a of microAssets) {
+    assetByName.set(a.name, a);
+    const used = new Set<number>();
+    for (const c of a.chunks) {
+      for (let i = 0; i < c.rle.length; i += 2) {
+        const val = c.rle[i];
+        if (val > 0) used.add(val);
+      }
+    }
+    assetUsedMats.set(a.name, used);
+  }
 
   const microMeshIndex = new Map<string, number>();
 
@@ -308,19 +363,26 @@ export function exportGlb(world: World): ExportResult {
     const def = assetByName.get(inst.asset);
     if (!def) continue;
 
-    const pKey = inst.paletteMap
-      ? JSON.stringify(Object.entries(inst.paletteMap).sort((a, b) => Number(a[0]) - Number(b[0])))
-      : '';
+    // Normalize paletteMap to only non-identity entries for materials actually present in the asset
+    const used = assetUsedMats.get(def.name);
+    const effectiveMap = inst.paletteMap
+      ? Object.entries(inst.paletteMap)
+          .map(([k, v]) => [Number(k), v] as [number, number])
+          .filter(([k, v]) => k !== v && (!used || used.has(k)))
+          .sort((a, b) => a[0] - b[0])
+      : [];
+    const pKey = effectiveMap.length > 0 ? JSON.stringify(effectiveMap) : '';
     const pivot: [number, number, number] = inst.pivot ?? [def.size[0] * 0.5, 0, def.size[1] * 0.5];
     const meshKey = `${def.name}|${pKey}|${pivot.join(',')}`;
 
     let meshIdx = microMeshIndex.get(meshKey);
     if (meshIdx === undefined) {
       const localStore = ChunkStore.deserializeChunks(def.size[0], def.size[1], def.size[2], def.chunks);
-      if (inst.paletteMap) {
+      if (effectiveMap.length > 0) {
+        const mapLookup = new Map<number, number>(effectiveMap);
         for (const chunk of localStore.chunks.values()) {
           for (let i = 0; i < chunk.length; i++) {
-            const mapped = inst.paletteMap[chunk[i]];
+            const mapped = mapLookup.get(chunk[i]);
             if (mapped !== undefined) chunk[i] = mapped;
           }
         }
@@ -371,7 +433,7 @@ export function exportGlb(world: World): ExportResult {
   const gltfJson = {
     asset: {
       version: '2.0',
-      generator: 'voxel-agentic-genesis 0.4.0'
+      generator: 'voxel-agentic-genesis 0.5.0'
     },
     ...(usesEmissiveExt ? { extensionsUsed: ['KHR_materials_emissive_strength'] } : {}),
     scene: 0,
